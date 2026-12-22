@@ -18,5 +18,6 @@ const searchRequestSchema = z.object({
 });
 
 module.exports = {
+  UUID_V4_REGEX,
   searchRequestSchema,
 };

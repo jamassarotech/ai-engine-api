@@ -57,6 +57,16 @@ const config = {
   // Bearer credential required by /api/stats/*; when empty, stats endpoints refuse everyone
   statsApiKey: process.env.STATS_API_KEY || "",
 
+  // Accounts (magic-link sign-in)
+  // Frontend origin used to build the link in the sign-in email (link: <SITE_URL>/auth/verify?token=...)
+  siteUrl: (process.env.SITE_URL || "http://localhost:3001").replace(/\/+$/, ""),
+  loginTokenTtlMinutes: parseInt(process.env.LOGIN_TOKEN_TTL_MINUTES || "15", 10),
+  sessionTtlDays: parseInt(process.env.SESSION_TTL_DAYS || "30", 10),
+  // Email delivery: "resend" (HTTPS API) or "console" (logs the message, never sends)
+  emailProvider: process.env.EMAIL_PROVIDER || (process.env.RESEND_API_KEY ? "resend" : "console"),
+  resendApiKey: process.env.RESEND_API_KEY || "",
+  emailFrom: process.env.EMAIL_FROM || "",
+
   // Optional settings
   logLevel: process.env.LOG_LEVEL || "info",
 };
