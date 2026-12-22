@@ -159,6 +159,14 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 - `GET /api/products/:slug` returns `{ slug, name, offers }` (404 if unknown).
 - An Offer is `{ vendor, price, currency, availability, url, isAffiliate, lastCheckedAt }`, ordered by price, then availability. A Product with no Offers has `offers: []`.
 
+## Saved Research
+
+Signed-in shoppers only (`Authorization: Bearer <sessionToken>`, else 401). A shopper only ever sees and changes their own saved items.
+
+- `GET /api/saved` returns `{ items: [{ type, slug, title, verdict, confidence, sourceCount, lastUpdated, savedAt }] }`, newest first. `type` is `report` or `product`; `confidence`, `sourceCount`, `verdict` and `lastUpdated` are null for Products.
+- `POST /api/saved` `{ type, slug }` saves a Research Report or Product (201, or 200 if already saved; 404 if unknown, 400 if malformed).
+- `DELETE /api/saved/:type/:slug` unsaves it (204; 404 if not saved).
+
 ## 📋 Available Scripts
 
 - `npm start` - Start production server
