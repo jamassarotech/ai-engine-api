@@ -95,24 +95,20 @@ describe("Deal Score", () => {
   });
 
   test("without pros and cons in the report there is no sentiment, so no score", async () => {
-    outside.openai.generateAnalysis.use(async () => {
-      const completion = JSON.parse(JSON.stringify(require("../fixtures/openai-lg-c4.json")));
-      completion.analysis.pros = [];
-      completion.analysis.cons = [];
-      return completion;
-    });
+    const completion = JSON.parse(JSON.stringify(require("../fixtures/openai-lg-c4.json")));
+    completion.analysis.pros = [];
+    completion.analysis.cons = [];
+    outside.openai.agentStep.useReport(completion.analysis);
     await checkedTwice({ delta: -200 });
 
     expect((await page()).body.dealScore).toBeNull();
   });
 
   test("more cons than pros lowers the sentiment input", async () => {
-    outside.openai.generateAnalysis.use(async () => {
-      const completion = JSON.parse(JSON.stringify(require("../fixtures/openai-lg-c4.json")));
-      completion.analysis.cons.push(completion.analysis.cons[0], completion.analysis.cons[0]);
-      completion.analysis.confidence = "medium";
-      return completion;
-    });
+    const completion = JSON.parse(JSON.stringify(require("../fixtures/openai-lg-c4.json")));
+    completion.analysis.cons.push(completion.analysis.cons[0], completion.analysis.cons[0]);
+    completion.analysis.confidence = "medium";
+    outside.openai.agentStep.useReport(completion.analysis);
     await checkedTwice({ delta: -200 });
 
     const { dealScore } = (await page()).body;
