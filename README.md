@@ -124,6 +124,11 @@ Once Phase 2+ is complete:
 npm run dev
 ```
 
+## Access control
+
+- `ALLOWED_ORIGINS` (comma-separated, default `http://localhost:3001`): browser origins allowed to call the API. Add the Vercel site URL here. Requests from other origins get `403`; requests without an `Origin` header (server to server, health checks) are not affected.
+- `STATS_API_KEY`: the `/api/stats/*` endpoints require `Authorization: Bearer <STATS_API_KEY>` and return `401` otherwise (and for everyone if the variable is unset).
+
 ## Running the tests
 
 ```bash

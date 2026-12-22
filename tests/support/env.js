@@ -14,3 +14,6 @@ process.env.DB_CONNECTION_TIMEOUT = "10000";
 process.env.YOUTUBE_API_KEY = "test-key-not-real";
 process.env.OPENAI_API_KEY = "test-key-not-real";
 process.env.DOTENV_CONFIG_QUIET = "true";
+// Lock-down configuration used by tests/api/lock-down.test.js
+process.env.ALLOWED_ORIGINS = "http://localhost:3001,https://deal-advisor.example.app";
+process.env.STATS_API_KEY = "test-stats-key";
