@@ -455,6 +455,7 @@ const radarDraftSchema = z.object({
   summary: z.string().describe("Two or three sentences restating the source item; no claim that is not in it"),
   quote: z.string().nullable().describe("One sentence copied exactly from the source item, or null"),
   sourceUrl: z.string().describe("The URL of the source item the summary is based on"),
+  brand: z.string().nullable().describe("The slug of the one listed Brand the item is about, or null"),
 });
 const radarVerdictSchema = z.object({
   addsClaims: z.boolean().describe("True if the summary states anything the source item does not support"),
@@ -469,7 +470,10 @@ const radarVerdictSchema = z.object({
  * @returns {Promise<{summary: string, quote: string|null, sourceUrl: string}>}
  */
 async function writeRadarEntry(item, portal, options = {}) {
-  const { model = "gpt-4o-mini" } = options;
+  const { model = "gpt-4o-mini", brands = [] } = options;
+  const brandLine = brands.length
+    ? ` If the item is about exactly one of these Brands, give its slug in "brand", otherwise null: ${brands.map((b) => `${b.slug} (${b.name})`).join(", ")}.`
+    : ' Set "brand" to null.';
   try {
     const completion = await getClient().chat.completions.create({
       model,
@@ -478,7 +482,7 @@ async function writeRadarEntry(item, portal, options = {}) {
         {
           role: "system",
           content:
-            "You write entries for a tech radar. Restate the source item in two or three neutral sentences. Add no claim, number, date or opinion that is not in the source item. If you quote, copy one sentence exactly, character for character, or give null. Cite the item's own URL.",
+            "You write entries for a tech radar. Restate the source item in two or three neutral sentences. Add no claim, number, date or opinion that is not in the source item. If you quote, copy one sentence exactly, character for character, or give null. Cite the item's own URL." + brandLine,
         },
         { role: "user", content: `Portal: ${portal.name}\nURL: ${item.url}\nTitle: ${item.title}\n\n${item.text}` },
       ],

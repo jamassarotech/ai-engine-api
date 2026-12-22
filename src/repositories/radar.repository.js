@@ -42,6 +42,43 @@ function insertEntry(e) {
   });
 }
 
+/** Known Brands of a Category (the Brands offered as its filters), for Brand detection. */
+const listCategoryBrands = (categorySlug) =>
+  wrap("Failed to list Category Brands", async () =>
+    (await pool.query(
+      `SELECT b.id, b.slug, b.name
+         FROM category_brands cb
+         JOIN categories c ON c.id = cb.category_id
+         JOIN brands b ON b.id = cb.brand_id
+        WHERE c.slug = $1
+        ORDER BY b.name`,
+      [categorySlug],
+    )).rows);
+
+/** Products that could be linked from a Radar Entry of this Category (uncategorised Products too). */
+const listLinkableProducts = () =>
+  wrap("Failed to list Products", async () =>
+    (await pool.query(
+      `SELECT p.slug, p.name, c.slug AS category_slug, b.slug AS brand_slug
+         FROM products p
+         LEFT JOIN categories c ON c.id = p.category_id
+         LEFT JOIN brands b ON b.id = p.brand_id`,
+    )).rows);
+
+/** Newest completed Research Reports that recommend a Product (by name). */
+const listReportsForProductName = (name, limit = 3) =>
+  wrap("Failed to list Research Reports", async () =>
+    (await pool.query(
+      `SELECT q.slug, COALESCE(NULLIF(r.summary->>'title', ''), q.original_query) AS title
+         FROM query_results r
+         JOIN queries q ON q.id = r.query_id
+        WHERE q.status = 'completed'
+          AND r.recommendations_json @> jsonb_build_array(jsonb_build_object('name', $1::text))
+        ORDER BY r.generated_at DESC, r.id DESC
+        LIMIT $2`,
+      [name, limit],
+    )).rows);
+
 /** Live entries, newest first, optionally limited to a Category and/or Brand slug. */
 function listLive({ category, brand, limit }) {
   return wrap("Failed to list Radar Entries", async () =>
@@ -60,4 +97,4 @@ function listLive({ category, brand, limit }) {
     )).rows);
 }
 
-module.exports = { findCategoryId, findBrandId, sourceUrlExists, insertEntry, listLive };
+module.exports = { listCategoryBrands, listLinkableProducts, listReportsForProductName, findCategoryId, findBrandId, sourceUrlExists, insertEntry, listLive };

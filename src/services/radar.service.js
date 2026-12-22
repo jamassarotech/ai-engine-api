@@ -45,6 +45,12 @@ const isVerbatim = (quote, source) => {
   return q.length > 0 && squash(source).includes(q);
 };
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const mentions = (text, phrase) => new RegExp(`(^|[^a-z0-9])${escapeRe(phrase)}([^a-z0-9]|$)`, "i").test(text);
+
+/** Deterministic Brand detection: a known Brand of the Category named in the entry title. */
+const detectBrand = (item, brands) => brands.find((b) => mentions(item.title, b.name)) || null;
+
 /**
  * Handle one feed item. @returns {"published"|"skipped"|"rejected"}
  */
@@ -53,7 +59,8 @@ async function processItem(item, portal, portals, ids) {
   if (!isApproved(item.url, portals)) return "rejected";
   if (await radarRepository.sourceUrlExists(item.url)) return "skipped";
 
-  const draft = await openaiProvider.writeRadarEntry(item, portal);
+  const brands = ids.brandId ? [] : ids.knownBrands;
+  const draft = await openaiProvider.writeRadarEntry(item, portal, { brands });
 
   // Guardrail 1 (after): the entry must cite the item we read, and that source must be approved.
   if (!draft || draft.sourceUrl !== item.url || !isApproved(draft.sourceUrl, portals)) return "rejected";
@@ -67,9 +74,17 @@ async function processItem(item, portal, portals, ids) {
   // Guardrail 3: a quote must be verbatim in the source, otherwise it is dropped (the entry stays).
   const quote = isVerbatim(draft.quote, `${item.title}\n${item.text}`) ? squash(draft.quote) : null;
 
+  // Brand: the portal's own, else named in the title, else the model's proposal. Only Brands known
+  // to the Category are ever accepted.
+  let brandId = ids.brandId;
+  if (!brandId) {
+    const proposed = typeof draft.brand === "string" ? brands.find((b) => b.slug === draft.brand.trim().toLowerCase()) : null;
+    brandId = (detectBrand(item, brands) || proposed || {}).id ?? null;
+  }
+
   const inserted = await radarRepository.insertEntry({
     categoryId: ids.categoryId,
-    brandId: ids.brandId,
+    brandId,
     title: item.title,
     summary,
     quote,
@@ -93,6 +108,7 @@ async function ingestAll() {
       const categoryId = await radarRepository.findCategoryId(portal.category);
       if (!categoryId) throw new Error(`unknown Category "${portal.category}"`);
       const brandId = portal.brand ? await radarRepository.findBrandId(portal.brand) : null;
+      const knownBrands = brandId ? [] : await radarRepository.listCategoryBrands(portal.category);
       const items = (await feedProvider.fetchFeed(portal.feedUrl))
         .slice()
         .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)))
@@ -101,7 +117,7 @@ async function ingestAll() {
       for (const item of items) {
         result.considered++;
         try {
-          result[await processItem(item, portal, portals, { categoryId, brandId })]++;
+          result[await processItem(item, portal, portals, { categoryId, brandId, knownBrands })]++;
         } catch (error) {
           result.failed++;
           logger.error("Radar item failed", { portal: portal.name, url: item.url, error: error.message });
@@ -115,11 +131,53 @@ async function ingestAll() {
   return result;
 }
 
+// Words that say what a Product is rather than which one: ignored when matching a short model name.
+const GENERIC = new Set(["oled", "qled", "led", "tv", "tvs", "4k", "8k", "uhd", "smart", "series", "inch", "the"]);
+const modelName = (name) =>
+  name.toLowerCase().split(/\s+/).filter((t) => t && !GENERIC.has(t) && !/^\d+("|-?inch)?$/.test(t)).join(" ");
+
+/**
+ * Related Products for an entry, deterministically: the Product's name (or its short model name,
+ * e.g. "LG C4") appears in the entry title or summary, and Category and Brand do not contradict.
+ */
+function relatedProductsFor(entry, products) {
+  const text = `${entry.title} ${entry.summary}`;
+  return products.filter((p) => {
+    if (p.category_slug && p.category_slug !== entry.category_slug) return false;
+    if (p.brand_slug && entry.brand_slug && p.brand_slug !== entry.brand_slug) return false;
+    if (mentions(text, p.name)) return true;
+    const short = modelName(p.name);
+    return short.length >= 4 && short.includes(" ") && mentions(text, short);
+  });
+}
+
 /** @param {{category?: string, brand?: string, limit?: number}} filters */
 async function listEntries({ category, brand, limit } = {}) {
   const rows = await radarRepository.listLive({ category, brand, limit });
+  const products = rows.length ? await radarRepository.listLinkableProducts() : [];
+  const reportsByProduct = new Map();
+  const reportsFor = async (name) => {
+    if (!reportsByProduct.has(name)) reportsByProduct.set(name, await radarRepository.listReportsForProductName(name));
+    return reportsByProduct.get(name);
+  };
+  const related = new Map();
+  for (const r of rows) {
+    const relatedProducts = relatedProductsFor(r, products);
+    const seen = new Set();
+    const relatedReports = [];
+    for (const p of relatedProducts) {
+      for (const rep of await reportsFor(p.name)) {
+        if (!seen.has(rep.slug)) { seen.add(rep.slug); relatedReports.push({ slug: rep.slug, title: rep.title }); }
+      }
+    }
+    related.set(r.id, {
+      relatedProducts: relatedProducts.map((p) => ({ slug: p.slug, name: p.name })),
+      relatedReports,
+    });
+  }
   return {
     entries: rows.map((r) => ({
+      ...related.get(r.id),
       id: r.id,
       category: { slug: r.category_slug, name: r.category_name },
       brand: r.brand_slug ? { slug: r.brand_slug, name: r.brand_name } : null,

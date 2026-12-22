@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>The Verge</title>
+    <item>
+      <title>Google Pixel 11 gets a new camera sensor</title>
+      <link>https://www.theverge.com/2026/12/16/pixel-11-camera</link>
+      <pubDate>Wed, 16 Dec 2026 12:00:00 GMT</pubDate>
+      <description>The next Pixel phone is said to ship with a larger main sensor.</description>
+    </item>
+    <item>
+      <title>A new gaming laptop is coming in spring</title>
+      <link>https://www.theverge.com/2026/12/15/gaming-laptop</link>
+      <pubDate>Tue, 15 Dec 2026 12:00:00 GMT</pubDate>
+      <description>Dell showed a thin gaming laptop at a press event.</description>
+    </item>
+    <item>
+      <title>Startup shows a prototype tablet</title>
+      <link>https://www.theverge.com/2026/12/14/prototype-tablet</link>
+      <pubDate>Mon, 14 Dec 2026 12:00:00 GMT</pubDate>
+      <description>A small company showed a tablet prototype.</description>
+    </item>
+  </channel>
+</rss>
