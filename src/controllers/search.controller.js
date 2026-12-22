@@ -3,6 +3,20 @@ const queryRepository = require('../repositories/query.repository');
 const { searchRequestSchema } = require('../utils/validators');
 const logger = require('../utils/logger');
 const { ValidationError } = require('../utils/errors');
+const authRepository = require('../repositories/auth.repository');
+const { UUID_V4_REGEX } = require('../utils/validators');
+
+/**
+ * Ids of accounts are private: acting on one requires that account's session.
+ * Anonymous (browser-generated) ids stay open, as before.
+ * Returns an HTTP error response body, or null when allowed.
+ */
+async function checkAccountAccess(req, userId) {
+  if (!userId || !(await authRepository.userExists(userId))) return null;
+  if (!req.user) return { status: 401, error: 'Unauthorized', message: 'Sign in required' };
+  if (req.user.id !== userId) return { status: 403, error: 'Forbidden', message: 'This data belongs to another account' };
+  return null;
+}
 
 /**
  * Search Controller
@@ -25,7 +39,11 @@ async function search(req, res, next) {
       throw new ValidationError(errorMessage);
     }
 
-    const { query, userId } = validation.data;
+    const { query } = validation.data;
+    const denied = await checkAccountAccess(req, validation.data.userId);
+    if (denied) return res.status(denied.status).json({ error: denied.error, message: denied.message });
+    // A signed-in shopper's searches always belong to their account.
+    const userId = req.user ? req.user.id : validation.data.userId;
 
     // Execute search
     const result = await searchService.executeSearch(query, { userId });
@@ -69,6 +87,11 @@ async function getBySlug(req, res, next) {
 async function getUserHistory(req, res, next) {
   try {
     const { userId } = req.params;
+    if (!UUID_V4_REGEX.test(userId)) {
+      throw new ValidationError('userId must be a valid UUID v4');
+    }
+    const denied = await checkAccountAccess(req, userId);
+    if (denied) return res.status(denied.status).json({ error: denied.error, message: denied.message });
     const limit = parseInt(req.query.limit) || 20;
     const offset = parseInt(req.query.offset) || 0;
 
