@@ -181,6 +181,14 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 - `GET /api/products/:slug` also returns `brand`, `category` and `productType` (`null` when unclassified).
 - Products get these from the research report (the AI returns `brand`, `category`, `productType` per recommendation), falling back to the Query and the Product name. Existing Products stay valid with nulls. Migration `050_` seeds the reference data idempotently.
 
+## Saved Research
+
+Signed-in shoppers only (`Authorization: Bearer <sessionToken>`, else 401). A shopper only ever sees and changes their own saved items.
+
+- `GET /api/saved` returns `{ items: [{ type, slug, title, verdict, confidence, sourceCount, lastUpdated, savedAt }] }`, newest first. `type` is `report` or `product`; `confidence`, `sourceCount`, `verdict` and `lastUpdated` are null for Products.
+- `POST /api/saved` `{ type, slug }` saves a Research Report or Product (201, or 200 if already saved; 404 if unknown, 400 if malformed).
+- `DELETE /api/saved/:type/:slug` unsaves it (204; 404 if not saved).
+
 ## 📋 Available Scripts
 
 - `npm start` - Start production server
