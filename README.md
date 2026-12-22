@@ -147,7 +147,7 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 
 - `POST /api/search` and `GET /api/search/:slug` return `products: [{ slug, name, summary, score, offers }]`.
 - `GET /api/products/:slug` returns `{ slug, name, offers }` (404 if unknown).
-- An Offer is `{ vendor, price, currency, availability, url, isAffiliate, lastCheckedAt }`, ordered by price, then availability. A Product with no Offers has `offers: []`.
+- An Offer is `{ vendor, price, currency, availability, url, isAffiliate, lastCheckedAt }`, ordered by price, then availability (never by commission). `isAffiliate` is true when the Vendor is listed in `AFFILIATE_VENDORS` (`Vendor:commissionRate,...`). A Product with no Offers has `offers: []`.
 
 ## 📋 Available Scripts
 

@@ -54,6 +54,19 @@ const config = {
   // Bearer credential required by /api/stats/*; when empty, stats endpoints refuse everyone
   statsApiKey: process.env.STATS_API_KEY || "",
 
+  // Vendors whose links are affiliate links, as "Vendor:commissionRate" pairs (rate optional),
+  // e.g. "Best Buy:0.04,Crutchfield". Drives the affiliate disclosure only; never Vendor ranking.
+  affiliateVendors: Object.fromEntries(
+    (process.env.AFFILIATE_VENDORS || "")
+      .split(",")
+      .map((pair) => pair.trim())
+      .filter(Boolean)
+      .map((pair) => {
+        const i = pair.lastIndexOf(":");
+        return i === -1 ? [pair, null] : [pair.slice(0, i).trim(), parseFloat(pair.slice(i + 1)) || null];
+      }),
+  ),
+
   // Optional settings
   logLevel: process.env.LOG_LEVEL || "info",
 };

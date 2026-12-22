@@ -17,3 +17,5 @@ process.env.DOTENV_CONFIG_QUIET = "true";
 // Lock-down configuration used by tests/api/lock-down.test.js
 process.env.ALLOWED_ORIGINS = "http://localhost:3001,https://deal-advisor.example.app";
 process.env.STATS_API_KEY = "test-stats-key";
+// Vendors whose links are affiliate links, with their commission rates (tests/api/affiliate.test.js)
+process.env.AFFILIATE_VENDORS = "Best Buy:0.04,Crutchfield:0.02";

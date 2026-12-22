@@ -4,6 +4,7 @@ const { normalizeModelName } = require("../providers/shopping.normalize");
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
 const logger = require("../utils/logger");
+const config = require("../config");
 
 /**
  * Product Service
@@ -19,7 +20,9 @@ function formatOffer(row) {
     currency: row.currency,
     availability: row.availability,
     url: row.url,
-    isAffiliate: row.is_affiliate,
+    // Per-Vendor configuration. Offer order is decided in the repository from price and
+    // availability only; commission is deliberately never read there.
+    isAffiliate: Object.prototype.hasOwnProperty.call(config.affiliateVendors, row.vendor),
     lastCheckedAt: new Date(row.last_checked_at).toISOString(),
   };
 }
