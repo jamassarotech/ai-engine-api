@@ -272,6 +272,7 @@ async function formatCachedResponse(cachedResult) {
     products: await productService.getProductsForRecommendations(
       result.recommendations_json || [],
       query.original_query,
+      { confidence: result.confidence, pros: result.pros_json, cons: result.cons_json },
     ),
     quotes: result.quotes_json,
     sources: {
@@ -305,6 +306,11 @@ async function formatFreshResponse(storedResult, analysisResult) {
     products: await productService.resolveProductsWithOffers(
       analysisResult.analysis.recommendations || [],
       analysisResult.query,
+      {
+        confidence: analysisResult.analysis.confidence,
+        pros: analysisResult.analysis.pros,
+        cons: analysisResult.analysis.cons,
+      },
     ),
     warnings: analysisResult.analysis.warnings,
     quotes: analysisResult.analysis.quotes,
