@@ -27,6 +27,12 @@ const router = express.Router();
 router.post('/search', searchController.search);
 
 /**
+ * POST /api/search/stream
+ * Same body as POST /api/search; answers with Server-Sent Events (progress, then `report` or `error`)
+ */
+router.post('/search/stream', searchController.searchStream);
+
+/**
  * GET /api/search/:slug
  * Get cached search result by slug
  * 
