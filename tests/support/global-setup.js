@@ -42,6 +42,9 @@ function freePort() {
 }
 
 module.exports = async () => {
+  // Run the whole suite on a host that is not on UTC, so time zone mistakes show up as failures.
+  process.env.TZ = process.env.TEST_TZ || "Pacific/Auckland";
+
   // Unique container and free port per run (unless the caller pins a port),
   // so concurrent runs never share or remove each other's database.
   if (!process.env.TEST_DB_PORT) process.env.TEST_DB_PORT = String(await freePort());

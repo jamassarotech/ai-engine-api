@@ -23,17 +23,16 @@ async function checkBudget(period = "daily", inFlightCost = 0) {
   }
 
   try {
-    const now = new Date();
     let since;
     let budgetLimit;
 
+    // Period starts come from the database clock: search_logs.created_at has no time zone, so a
+    // boundary built from the host's local midnight would be off by the host's UTC offset.
     if (period === "daily") {
-      // Start of today (midnight)
-      since = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      since = await logRepository.periodStart("day");
       budgetLimit = config.dailyBudgetUSD;
     } else if (period === "monthly") {
-      // Start of this month
-      since = new Date(now.getFullYear(), now.getMonth(), 1);
+      since = await logRepository.periodStart("month");
       budgetLimit = config.monthlyBudgetUSD;
     } else {
       throw new Error('Invalid period. Use "daily" or "monthly"');
@@ -154,18 +153,12 @@ async function authorizeRequest(inFlightCost = 0) {
  */
 async function getCostStats() {
   try {
-    const now = new Date();
-
     // Today
-    const todayStart = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    );
+    const todayStart = await logRepository.periodStart("day");
     const todayStats = await logRepository.getAIStats(todayStart);
 
     // This month
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthStart = await logRepository.periodStart("month");
     const monthStats = await logRepository.getAIStats(monthStart);
 
     // All time
