@@ -520,7 +520,44 @@ async function verifyRadarSummary(summary, item, options = {}) {
   }
 }
 
+const radarDuplicateSchema = z.object({
+  sameStory: z.boolean().describe("True only if both items report the same event or announcement"),
+});
+
+/**
+ * Radar merge confirmation: do a new feed item and an existing entry cover the same story?
+ * The caller only asks when the deterministic title detector already found a likely match.
+ * @returns {Promise<{sameStory: boolean}>}
+ */
+async function confirmRadarDuplicate(item, entry, options = {}) {
+  const { model = "gpt-4o-mini" } = options;
+  try {
+    const completion = await getClient().chat.completions.create({
+      model,
+      temperature: 0,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You decide whether two news items from different portals report the same story (the same event or announcement). Different stories about the same product or brand are not the same story.",
+        },
+        {
+          role: "user",
+          content: `Item A (new):\n${item.title}\n${item.text}\n\nItem B (published):\n${entry.title}\n${entry.summary}`,
+        },
+      ],
+      response_format: zodResponseFormat(radarDuplicateSchema, "radar_duplicate"),
+    });
+    const content = completion.choices[0]?.message?.content;
+    if (!content) throw new AIError("No response from OpenAI");
+    return radarDuplicateSchema.parse(JSON.parse(content));
+  } catch (error) {
+    return handleOpenAIError(error, item.title);
+  }
+}
+
 module.exports = {
+  confirmRadarDuplicate,
   writeRadarEntry,
   verifyRadarSummary,
   agentStep,

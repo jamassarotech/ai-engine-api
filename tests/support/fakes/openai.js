@@ -56,6 +56,8 @@ module.exports = {
     sourceUrl: item.url,
   })),
   verifyRadarSummary: createFake(async () => ({ addsClaims: false, unsupported: [] })),
+  // Default merge confirmation: the model agrees the candidate is the same story.
+  confirmRadarDuplicate: createFake(async () => ({ sameStory: true })),
   generateAnalysis: createFake(async () => clone(completion)),
   agentStep,
   // Default verification: every claim is supported.
