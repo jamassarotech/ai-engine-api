@@ -17,7 +17,7 @@ function detectAvailability(item) {
   return "in_stock";
 }
 
-/** Same normalized model name === same Product (ticket #6 adds smarter matching). */
+/** Normalized form of a Product name (the Product's unique key). */
 function normalizeModelName(name) {
   return String(name || "")
     .toLowerCase()
@@ -25,9 +25,15 @@ function normalizeModelName(name) {
     .trim();
 }
 
+/** Identifiers are compared case-insensitively and ignoring punctuation. */
+function cleanIdentifier(value) {
+  const cleaned = String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return cleaned || null;
+}
+
 /**
  * @param {Object} response - SerpApi response ({ shopping_results: [...] })
- * @returns {Array<{title, vendor, price, currency, availability, url}>}
+ * @returns {Array<{title, vendor, price, currency, availability, url, modelNumber, gtin}>}
  */
 function normalizeShoppingResults(response) {
   const results = (response && response.shopping_results) || [];
@@ -39,8 +45,10 @@ function normalizeShoppingResults(response) {
       currency: detectCurrency(item.price),
       availability: detectAvailability(item),
       url: item.link || item.product_link,
+      modelNumber: cleanIdentifier(item.model_number),
+      gtin: cleanIdentifier(item.gtin),
     }))
     .filter((offer) => offer.title && offer.vendor && offer.price !== null && offer.url);
 }
 
-module.exports = { normalizeShoppingResults, normalizeModelName };
+module.exports = { normalizeShoppingResults, normalizeModelName, cleanIdentifier };

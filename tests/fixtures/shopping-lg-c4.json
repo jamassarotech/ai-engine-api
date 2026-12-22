@@ -2,11 +2,11 @@
   "search_metadata": { "status": "Success" },
   "search_parameters": { "engine": "google_shopping", "q": "LG C4 OLED" },
   "shopping_results": [
-    { "position": 1, "title": "LG C4 OLED", "product_link": "https://www.google.com/shopping/product/1", "link": "https://www.crutchfield.example/lg-c4", "source": "Crutchfield", "price": "$1,399.00", "extracted_price": 1399.0, "delivery": "Free delivery" },
-    { "position": 2, "title": "LG C4 OLED", "product_link": "https://www.google.com/shopping/product/2", "link": "https://www.walmart.example/lg-c4", "source": "Walmart", "price": "$1,296.99", "extracted_price": 1296.99, "delivery": "Out of stock" },
-    { "position": 3, "title": "LG C4 OLED", "product_link": "https://www.google.com/shopping/product/3", "link": "https://www.bestbuy.example/lg-c4", "source": "Best Buy", "price": "$1,296.99", "extracted_price": 1296.99, "delivery": "Free delivery" },
-    { "position": 4, "title": "LG C4 OLED", "product_link": "https://www.google.com/shopping/product/4", "link": "https://www.bhphoto.example/lg-c4", "source": "B&H Photo", "price": "$1,196.99", "extracted_price": 1196.99 },
+    { "position": 1, "title": "LG C4 OLED", "product_link": "https://www.google.com/shopping/product/1", "model_number": "OLED55C4PUA", "link": "https://www.crutchfield.example/lg-c4", "source": "Crutchfield", "price": "$1,399.00", "extracted_price": 1399.0, "delivery": "Free delivery" },
+    { "position": 2, "title": "LG C4 OLED", "product_link": "https://www.google.com/shopping/product/2", "model_number": "OLED55C4PUA", "link": "https://www.walmart.example/lg-c4", "source": "Walmart", "price": "$1,296.99", "extracted_price": 1296.99, "delivery": "Out of stock" },
+    { "position": 3, "title": "LG C4 OLED", "product_link": "https://www.google.com/shopping/product/3", "model_number": "OLED55C4PUA", "link": "https://www.bestbuy.example/lg-c4", "source": "Best Buy", "price": "$1,296.99", "extracted_price": 1296.99, "delivery": "Free delivery" },
+    { "position": 4, "title": "LG C4 OLED", "product_link": "https://www.google.com/shopping/product/4", "model_number": "OLED55C4PUA", "link": "https://www.bhphoto.example/lg-c4", "source": "B&H Photo", "price": "$1,196.99", "extracted_price": 1196.99 },
     { "position": 5, "title": "LG C4 OLED Soundbar Bundle", "link": "https://www.costco.example/lg-c4-bundle", "source": "Costco", "price": "$1,999.00", "extracted_price": 1999.0 },
-    { "position": 6, "title": "LG C3 OLED", "link": "https://www.amazon.example/lg-c3", "source": "Amazon", "price": "$999.00", "extracted_price": 999.0 }
+    { "position": 6, "title": "LG C3 OLED", "model_number": "OLED55C3PUA", "link": "https://www.amazon.example/lg-c3", "source": "Amazon", "price": "$999.00", "extracted_price": 999.0 }
   ]
 }
