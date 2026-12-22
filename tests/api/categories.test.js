@@ -25,6 +25,17 @@ describe("Categories", () => {
     expect(tech.brands.map((b) => b.name)).toEqual(expect.arrayContaining(["Apple", "Samsung"]));
   });
 
+  test("each Category carries its starter questions, in list and detail", async () => {
+    const list = await request(app).get("/api/categories");
+    for (const c of list.body) {
+      expect(c.starterQuestions.length).toBeGreaterThanOrEqual(3);
+      c.starterQuestions.forEach((q) => expect(typeof q).toBe("string"));
+    }
+    const tvs = await request(app).get("/api/categories/tvs");
+    expect(tvs.body.starterQuestions).toEqual(list.body[0].starterQuestions);
+    expect(tvs.body.starterQuestions).toContain("Best OLED under $1500");
+  });
+
   test("an unknown Category is a 404", async () => {
     expect((await request(app).get("/api/categories/nope")).status).toBe(404);
   });
