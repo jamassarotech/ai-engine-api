@@ -18,7 +18,7 @@ const listing = (vendor, title, price, ids = {}) => ({
 
 // The agent fake answers from a table of confidences keyed by listing vendor.
 function agentSays(confidences) {
-  outside.openai.matchListings.use(async (product, listings) =>
+  outside.openai.matchOffers.use(async (product, listings) =>
     listings.map((l, index) => ({ index, confidence: confidences[l.vendor] ?? 0 })),
   );
 }
@@ -36,7 +36,7 @@ describe("Cross-Vendor Product matching", () => {
     expect(res.body.products).toHaveLength(1);
     expect(res.body.products[0].offers.map((o) => o.vendor)).toEqual(["Crutchfield", "Best Buy"]);
     expect(res.body.products[0].modelNumber).toBe("OLED55C4PUA");
-    expect(outside.openai.matchListings.calls).toHaveLength(0);
+    expect(outside.openai.matchOffers.calls).toHaveLength(0);
   });
 
   test("listings with the same GTIN land on one Product despite different titles", async () => {
@@ -64,7 +64,7 @@ describe("Cross-Vendor Product matching", () => {
     const res = await search();
 
     expect(res.body.products[0].offers.map((o) => o.vendor)).toEqual(["Best Buy"]);
-    expect(outside.openai.matchListings.calls).toHaveLength(0);
+    expect(outside.openai.matchOffers.calls).toHaveLength(0);
   });
 
   test("a listing without identifiers is matched when the agent's confidence is above the threshold", async () => {
@@ -77,8 +77,8 @@ describe("Cross-Vendor Product matching", () => {
     const res = await search();
 
     expect(res.body.products[0].offers.map((o) => o.vendor)).toEqual(["Newegg", "Best Buy"]);
-    expect(outside.openai.matchListings.calls).toHaveLength(1);
-    expect(outside.openai.matchListings.calls[0][1].map((l) => l.vendor)).toEqual(["Newegg"]);
+    expect(outside.openai.matchOffers.calls).toHaveLength(1);
+    expect(outside.openai.matchOffers.calls[0][1].map((l) => l.vendor)).toEqual(["Newegg"]);
   });
 
   test("a low-confidence listing is not shown and is recorded for review", async () => {
@@ -128,7 +128,7 @@ describe("Cross-Vendor Product matching", () => {
       listing("Best Buy", "LG C4 OLED", 1300, { modelNumber: "OLED55C4PUA" }),
       listing("Newegg", "LG 55in C4 evo OLED TV", 1250),
     ]);
-    outside.openai.matchListings.fail("openai down");
+    outside.openai.matchOffers.fail("openai down");
 
     const res = await search();
     const review = await stats("/api/stats/uncertain-matches");

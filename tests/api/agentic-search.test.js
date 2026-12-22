@@ -121,10 +121,10 @@ describe("agentic search: partial results", () => {
 
 describe("agentic search: verification", () => {
   test("claims the evidence does not support are removed from the report", async () => {
-    outside.openai.verifyClaims.use(async (claims) => ({
-      verdicts: claims.map((c) => ({ id: c.id, supported: c.id !== "con:0" })),
-      usage: { model: "gpt-4o-fixture", tokens_input: 1, tokens_output: 1, ai_cost: 0.001 },
-    }));
+    outside.openai.verifyClaims.use(async (claims, evidence, options) => {
+      options.onUsage({ model: "gpt-4o-fixture", tokens_input: 1, tokens_output: 1, ai_cost: 0.001 });
+      return claims.map((c) => ({ id: c.id, supported: c.id !== "con:0" }));
+    });
 
     const res = await search("is lg c4 worth it");
 
@@ -143,6 +143,84 @@ describe("agentic search: verification", () => {
     expect(res.body.pros).toHaveLength(1);
     expect(res.body.metadata.agent.verification.status).toBe("failed");
     expect(res.body.metadata.agent.failures.map((f) => f.tool)).toContain("verify_claims");
+  });
+});
+
+describe("agentic search: unchecked reports", () => {
+  const dubious = () => analysisWith({
+    pros: [
+      { point: "Cites a gathered source", sources: ["https://www.youtube.com/watch?v=fixture-c4-review"] },
+      { point: "Cites nothing we gathered", sources: ["https://invented.example.com/x"] },
+    ],
+    cons: [{ point: "No source at all", sources: [] }],
+    quotes: [
+      { text: "this sentence is not in any gathered source", author: "a", source: "r/x", url: "https://www.reddit.com/r/x" },
+    ],
+  });
+
+  test("a failed verification call still records the spend it incurred", async () => {
+    outside.openai.verifyClaims.use(async (claims, evidence, options) => {
+      options.onUsage({ model: "gpt-4o-fixture", tokens_input: 5, tokens_output: 1, ai_cost: 0.02 });
+      throw new Error("unparseable reply");
+    });
+
+    await search("is lg c4 worth it");
+
+    expect(await loggedCost()).toBeCloseTo(0.002 + 0.0065 + 0.02 + 0.0004, 6);
+  });
+
+  test("when the per-search cap skips verification, only claims tied to gathered evidence ship", async () => {
+    config.agentMaxSpendUSD = 0.005;
+    outside.openai.agentStep.useReport(dubious());
+
+    const res = await search("is lg c4 worth it");
+
+    expect(res.status).toBe(200);
+    expect(outside.openai.verifyClaims.calls).toHaveLength(0);
+    expect(res.body.metadata.agent.verification).toMatchObject({ status: "skipped", reason: "spend_cap", unverified: true, dropped: 3 });
+    expect(res.body.pros.map((p) => p.point)).toEqual(["Cites a gathered source"]);
+    expect(res.body.cons).toEqual([]);
+    expect(res.body.quotes).toEqual([]);
+  });
+
+  test("a quote that appears verbatim in a gathered source is kept even when verification is skipped", async () => {
+    config.agentMaxSpendUSD = 0.005;
+    const reddit = require("../fixtures/reddit-lg-c4.json");
+    const post = (Array.isArray(reddit) ? reddit : reddit.posts || [])[0];
+    const sentence = String(post.text || post.selftext || post.body || "").split(/(?<=[.!?])\s/)[0];
+    expect(sentence.length).toBeGreaterThan(10);
+    outside.openai.agentStep.useReport(analysisWith({
+      quotes: [{ text: sentence, author: "a", source: "r/OLED_Gaming", url: post.url || "https://www.reddit.com/r/OLED_Gaming" }],
+    }));
+
+    const res = await search("is lg c4 worth it");
+
+    expect(res.body.metadata.agent.verification.status).toBe("skipped");
+    expect(res.body.quotes).toHaveLength(1);
+  });
+
+  test("a verification outage applies the same deterministic check", async () => {
+    outside.openai.verifyClaims.fail("openai down");
+    outside.openai.agentStep.useReport(dubious());
+
+    const res = await search("is lg c4 worth it");
+
+    expect(res.body.metadata.agent.verification).toMatchObject({ status: "failed", unverified: true, dropped: 3 });
+    expect(res.body.pros.map((p) => p.point)).toEqual(["Cites a gathered source"]);
+  });
+
+  test("Product matching after the loop is skipped, and the report says so, once the per-search cap is reached", async () => {
+    config.agentMaxSpendUSD = 0.005;
+    // The agent never looked the Offers up itself: they are fetched after the loop, past the cap
+    outside.openai.agentStep.script([{ ...both("lg c4"), usage: { model: "gpt-4o-fixture", tokens_input: 1, tokens_output: 1, ai_cost: 0.003 } }, finalStep(undefined, { cost: 0.003 })]);
+
+    const res = await search("is lg c4 worth it");
+
+    expect(outside.openai.matchOffers.calls).toHaveLength(0);
+    expect(res.body.metadata.agent).toMatchObject({ matchingSkipped: true });
+    expect(res.body.metadata.agent.note).toMatch(/matching was skipped/);
+    // Offers settled by model number or GTIN still show; the unsure ones are left out
+    expect(res.body.products[0].offers).toHaveLength(4);
   });
 });
 
@@ -194,7 +272,7 @@ describe("agentic search: budgets", () => {
 
     // 2 tool steps (0.001 each) + final (0.0065) + verification (0.001) + matching (0.0004 per Product)
     expect(await loggedCost()).toBeCloseTo(0.002 + 0.0065 + 0.001 + 0.0004, 6);
-    expect(outside.openai.matchListings.calls).toHaveLength(1);
+    expect(outside.openai.matchOffers.calls).toHaveLength(1);
   });
 
   test("the spend of a failed search is still recorded", async () => {

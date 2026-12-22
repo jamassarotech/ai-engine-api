@@ -48,6 +48,22 @@ describe("CORS", () => {
     expect(bad.status).toBe(403);
   });
 
+  test.each([
+    ["PUT", "/api/tracked/some-product"],
+    ["DELETE", "/api/tracked/some-product"],
+    ["DELETE", "/api/saved/product/some-product"],
+    ["POST", "/api/search/stream"],
+  ])("a preflight for %s %s from the site lists the method as allowed", async (method, path) => {
+    const res = await request(app)
+      .options(path)
+      .set("Origin", SITE)
+      .set("Access-Control-Request-Method", method);
+
+    expect(res.status).toBeLessThan(300);
+    const allowed = res.headers["access-control-allow-methods"].split(/,\s*/);
+    expect(allowed).toEqual(expect.arrayContaining([method, "OPTIONS"]));
+  });
+
   test("a request without an Origin (server to server, health checks) still works", async () => {
     const res = await request(app).get("/health");
     expect(res.status).toBe(200);

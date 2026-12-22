@@ -2,6 +2,7 @@ const savedRepository = require("../repositories/saved.repository");
 const queryRepository = require("../repositories/query.repository");
 const productRepository = require("../repositories/product.repository");
 const { NotFoundError, ValidationError } = require("../utils/errors");
+const { SAVED_TYPES } = require("../utils/constants");
 
 /**
  * Saved Service
@@ -10,8 +11,8 @@ const { NotFoundError, ValidationError } = require("../utils/errors");
  */
 
 const TYPES = {
-  report: (slug) => queryRepository.findBySlug(slug),
-  product: (slug) => productRepository.findBySlug(slug),
+  [SAVED_TYPES.REPORT]: (slug) => queryRepository.findBySlug(slug),
+  [SAVED_TYPES.PRODUCT]: (slug) => productRepository.findBySlug(slug),
 };
 
 function assertType(type) {
@@ -24,7 +25,7 @@ async function resolve(type, slug) {
   assertType(type);
   if (typeof slug !== "string" || !slug) throw new ValidationError("slug is required");
   const target = await TYPES[type](slug);
-  if (!target) throw new NotFoundError(type === "report" ? "Research Report not found" : "Product not found");
+  if (!target) throw new NotFoundError(type === SAVED_TYPES.REPORT ? "Research Report not found" : "Product not found");
   return target;
 }
 

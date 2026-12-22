@@ -1,5 +1,4 @@
 {
-  "_comment": "Approved Radar portals (ADR 0002). Only these feeds are read, and only their domains may be cited. Add a portal by adding an object here; no code change. Fields: name, feedUrl (RSS/Atom), category (Category slug), optional domains (hosts that may be cited; defaults to the feed host), optional brand (Brand slug). Override the file path with RADAR_PORTALS_FILE. FEED URLS ARE UNVERIFIED (they could not be checked live): verify each one returns a valid RSS/Atom feed before production, and fix or remove any that do not. A portal with a brand sets that Brand on its entries; for general portals the Brand is detected from the entry title or proposed by the model, and only Brands known to the Category are accepted.",
   "portals": [
     {
       "name": "Samsung Newsroom",

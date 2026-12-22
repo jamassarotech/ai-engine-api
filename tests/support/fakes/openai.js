@@ -47,30 +47,37 @@ agentStep.script = (steps) => {
 
 // Radar: the default model restates the item's first sentence, quotes nothing, cites the item URL,
 // and the verification step finds nothing wrong. Tests override these to misbehave.
+// Every fake reports a small usage through options.onUsage, like the real provider does.
 const firstSentence = (item) => (item.text.split(/(?<=\.)\s/)[0] || item.title).trim();
+const RADAR_USAGE = { model: "gpt-4o-mini-fixture", tokens_input: 100, tokens_output: 10, ai_cost: 0.0004 };
+const reportUsage = (options) => { if (options && options.onUsage) options.onUsage({ ...RADAR_USAGE }); };
 
 module.exports = {
-  writeRadarEntry: createFake(async (item) => ({
-    summary: firstSentence(item),
-    quote: null,
-    sourceUrl: item.url,
-  })),
-  verifyRadarSummary: createFake(async () => ({ addsClaims: false, unsupported: [] })),
+  writeRadarEntry: createFake(async (item, source, options) => {
+    reportUsage(options);
+    return { summary: firstSentence(item), quote: null, sourceUrl: item.url, brand: null };
+  }),
+  verifyRadarSummary: createFake(async (summary, item, options) => {
+    reportUsage(options);
+    return { addsClaims: false, unsupported: [] };
+  }),
   // Default merge confirmation: the model agrees the candidate is the same story.
-  confirmRadarDuplicate: createFake(async () => ({ sameStory: true })),
-  generateAnalysis: createFake(async () => clone(completion)),
+  confirmRadarDuplicate: createFake(async (item, entry, options) => {
+    reportUsage(options);
+    return { sameStory: true };
+  }),
   agentStep,
   // Default verification: every claim is supported.
-  verifyClaims: createFake(async (claims) => ({
-    verdicts: claims.map((c) => ({ id: c.id, supported: true })),
-    usage: { model: "gpt-4o-fixture", tokens_input: 200, tokens_output: 20, ai_cost: 0.001 },
-  })),
-  // Product matching: the default agent is sure only of listings titled exactly like the Product.
-  matchListings: createFake(async (product, listings, options = {}) => {
+  verifyClaims: createFake(async (claims, evidence, options = {}) => {
+    if (options.onUsage) options.onUsage({ model: "gpt-4o-fixture", tokens_input: 200, tokens_output: 20, ai_cost: 0.001 });
+    return claims.map((c) => ({ id: c.id, supported: true }));
+  }),
+  // Product matching: the default agent is sure only of Offers titled exactly like the Product.
+  matchOffers: createFake(async (product, offers, options = {}) => {
     if (options.onUsage) options.onUsage({ model: "gpt-4o-mini-fixture", tokens_input: 100, tokens_output: 10, ai_cost: 0.0004 });
-    return listings.map((l, index) => ({
+    return offers.map((o, index) => ({
       index,
-      confidence: normalizeModelName(l.title) === normalizeModelName(product.name) ? 0.95 : 0.1,
+      confidence: normalizeModelName(o.title) === normalizeModelName(product.name) ? 0.95 : 0.1,
     }));
   }),
 };

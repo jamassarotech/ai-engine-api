@@ -27,7 +27,7 @@ const config = {
   googleSearchApiKey: process.env.GOOGLE_SEARCH_API_KEY || "",
   googleSearchEngineId: process.env.GOOGLE_SEARCH_ENGINE_ID || "",
 
-  // Product matching: the agent's proposed listing matches below this confidence (0-1) are left out
+  // Product matching: the agent's proposed Offer matches below this confidence (0-1) are left out
   matchConfidenceThreshold: parseFloat(process.env.MATCH_CONFIDENCE_THRESHOLD || "0.8"),
 
   // Agentic search: each search is capped in tool-using steps and in AI spend (USD)
@@ -66,7 +66,7 @@ const config = {
   offerRefreshViewWindowHours: parseFloat(process.env.OFFER_REFRESH_VIEW_WINDOW_HOURS || "168"),
   offerRefreshMaxProducts: parseInt(process.env.OFFER_REFRESH_MAX_PRODUCTS || "50", 10),
   offerRefreshIntervalMinutes: parseFloat(process.env.OFFER_REFRESH_INTERVAL_MINUTES || "60"),
-  // Tech Radar ingestion (ADR 0002): approved portal list file, timer interval (0 = off), items read per portal per run
+  // Tech Radar ingestion (ADR 0002): approved Radar Source list file (RADAR_PORTALS_FILE, vocabulary exception), timer interval (0 = off), items read per Source per run
   radarPortalsFile: process.env.RADAR_PORTALS_FILE || require("path").join(__dirname, "radar-portals.json"),
   radarIngestIntervalMinutes: parseFloat(process.env.RADAR_INGEST_INTERVAL_MINUTES || "60"),
   // Radar duplicate merging: items in the same Category within this window are compared by title
@@ -94,6 +94,10 @@ const config = {
   siteUrl: (process.env.SITE_URL || "http://localhost:3001").replace(/\/+$/, ""),
   loginTokenTtlMinutes: parseInt(process.env.LOGIN_TOKEN_TTL_MINUTES || "15", 10),
   sessionTtlDays: parseInt(process.env.SESSION_TTL_DAYS || "30", 10),
+  // Sign-in link requests: at most N per email and M per client IP within the window (in memory, one instance)
+  authLinkMaxPerEmail: parseInt(process.env.AUTH_LINK_MAX_PER_EMAIL || "5", 10),
+  authLinkMaxPerIp: parseInt(process.env.AUTH_LINK_MAX_PER_IP || "20", 10),
+  authLinkWindowMinutes: parseFloat(process.env.AUTH_LINK_WINDOW_MINUTES || "15"),
   // Email delivery: "resend" (HTTPS API) or "console" (logs the message, never sends)
   emailProvider: process.env.EMAIL_PROVIDER || (process.env.RESEND_API_KEY ? "resend" : "console"),
   resendApiKey: process.env.RESEND_API_KEY || "",

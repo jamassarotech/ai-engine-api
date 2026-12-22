@@ -99,7 +99,7 @@ const listReportsForProductName = (name, limit = 3) =>
     )).rows);
 const ENTRY_COLUMNS = `r.id, r.title, r.summary, r.quote, r.source_portal, r.source_url, r.published_at, r.status,
               c.slug AS category_slug, c.name AS category_name, b.slug AS brand_slug, b.name AS brand_name,
-              COALESCE((SELECT json_agg(json_build_object('portal', s.portal, 'url', s.url) ORDER BY s.id)
+              COALESCE((SELECT json_agg(json_build_object('portal', s.portal, 'url', s.url, 'modelConfirmed', s.model_confirmed) ORDER BY s.id)
                           FROM radar_entry_sources s WHERE s.entry_id = r.id), '[]'::json) AS sources`;
 const ENTRY_JOINS = `FROM radar_entries r
          JOIN categories c ON c.id = r.category_id
@@ -125,7 +125,7 @@ function findMergeCandidates({ categoryId, publishedAt, windowHours }) {
   return wrap("Failed to find Radar merge candidates", async () =>
     (await pool.query(
       `SELECT r.id, r.title, r.summary,
-              COALESCE((SELECT array_agg(s.portal) FROM radar_entry_sources s WHERE s.entry_id = r.id), '{}') AS portals
+              COALESCE((SELECT array_agg(s.portal) FROM radar_entry_sources s WHERE s.entry_id = r.id), '{}') AS source_names
          FROM radar_entries r
         WHERE r.category_id = $1
           AND ABS(EXTRACT(EPOCH FROM (r.published_at - $2::timestamptz))) <= $3 * 3600
@@ -135,11 +135,11 @@ function findMergeCandidates({ categoryId, publishedAt, windowHours }) {
 }
 
 /** @returns {Promise<boolean>} true if the source was added */
-function addSource(entryId, portal, url) {
+function addSource(entryId, sourceName, url, { modelConfirmed = false } = {}) {
   return wrap("Failed to add Radar source", async () =>
     (await pool.query(
-      "INSERT INTO radar_entry_sources (entry_id, portal, url) VALUES ($1, $2, $3) ON CONFLICT (url) DO NOTHING",
-      [entryId, portal, url],
+      "INSERT INTO radar_entry_sources (entry_id, portal, url, model_confirmed) VALUES ($1, $2, $3, $4) ON CONFLICT (url) DO NOTHING",
+      [entryId, sourceName, url, modelConfirmed],
     )).rowCount > 0);
 }
 

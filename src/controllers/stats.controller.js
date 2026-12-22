@@ -145,7 +145,7 @@ async function getErrors(req, res) {
 }
 
 /**
- * Get listings left out of Product pages because the match was uncertain
+ * Get Offers left out of Product pages because the match was uncertain
  */
 async function getUncertainMatches(req, res) {
   try {

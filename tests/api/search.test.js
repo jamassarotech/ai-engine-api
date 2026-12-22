@@ -64,3 +64,23 @@ describe("POST /api/search", () => {
     expect(res.body.error).toBeTruthy();
   });
 });
+
+describe("cache window and the host time zone", () => {
+  const { pool } = require("../../src/db/connection");
+
+  test("the suite runs on a host that is not on UTC", () => {
+    expect(new Date().getTimezoneOffset()).not.toBe(0);
+  });
+
+  test("a Research Report 20 hours old is still served from the cache, one 25 hours old is researched again", async () => {
+    await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
+
+    await pool.query("UPDATE queries SET created_at = created_at - INTERVAL '20 hours'");
+    const fresh = await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
+    expect(fresh.body.metadata.cached).toBe(true);
+
+    await pool.query("UPDATE queries SET created_at = created_at - INTERVAL '5 hours'");
+    const stale = await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
+    expect(stale.body.metadata.cached).toBe(false);
+  });
+});

@@ -6,12 +6,16 @@ const feedProvider = require("../providers/feed.provider");
 const openaiProvider = require("../providers/openai.provider");
 const radarRepository = require("../repositories/radar.repository");
 const crypto = require("crypto");
+const costMonitorService = require("./cost-monitor.service");
+const jobRunService = require("./job-run.service");
+const { createSpendTracker } = require("../utils/spend-tracker");
+const { JOBS } = require("../utils/constants");
 const { ValidationError, NotFoundError } = require("../utils/errors");
 
 /**
  * Radar Service (ADR 0002). Entries publish automatically; the guardrails are enforced here,
  * in code, AFTER the model call:
- *   1. the cited source URL must be the feed item and sit on an approved portal domain;
+ *   1. the cited source URL must be the feed item and sit on the domain of the Source that served it;
  *   2. the verification step must not flag the summary as adding claims;
  *   3. a quote is kept only if it appears verbatim in the source item text.
  */
@@ -25,8 +29,8 @@ const hostOf = (url) => {
   }
 };
 
-/** Approved portals, read from the config file on every run (adding one needs no code change). */
-function loadPortals() {
+/** Approved Sources, read from the config file on every run (adding one needs no code change). */
+function loadSources() {
   const parsed = JSON.parse(fs.readFileSync(config.radarPortalsFile, "utf8"));
   return (Array.isArray(parsed) ? parsed : parsed.portals || []).map((p) => ({
     ...p,
@@ -34,10 +38,11 @@ function loadPortals() {
   }));
 }
 
-function isApproved(url, portals) {
+/** True when the URL sits on one of the Source's own domains. */
+function isOnSource(url, source) {
   const host = hostOf(url);
   if (!host) return false;
-  return portals.some((p) => p.domains.some((d) => host === d || host.endsWith(`.${d}`)));
+  return source.domains.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
 const squash = (s) => s.replace(/\s+/g, " ").trim();
@@ -74,22 +79,22 @@ function titleOverlap(a, b) {
 }
 
 /**
- * Find an existing entry (same Category, within the time window, from another portal) that the
+ * Find an existing entry (same Category, within the time window, from another Source) that the
  * new item very likely repeats: the deterministic title detector proposes, the model confirms.
  */
-async function findDuplicate(item, portal, categoryId) {
+async function findDuplicate(item, source, categoryId, hooks) {
   const candidates = await radarRepository.findMergeCandidates({
     categoryId,
     publishedAt: item.publishedAt || clock.now().toISOString(),
     windowHours: config.radarMergeWindowHours,
   });
   const ranked = candidates
-    .filter((c) => !c.portals.includes(portal.name))
+    .filter((c) => !c.source_names.includes(source.name))
     .map((c) => ({ c, score: titleOverlap(item.title, c.title) }))
     .filter((x) => x.score >= config.radarMergeMinOverlap)
     .sort((a, b) => b.score - a.score);
   for (const { c } of ranked) {
-    const verdict = await openaiProvider.confirmRadarDuplicate(item, c);
+    const verdict = await openaiProvider.confirmRadarDuplicate(item, c, hooks);
     if (verdict && verdict.sameStory === true) return c;
   }
   return null;
@@ -98,36 +103,39 @@ async function findDuplicate(item, portal, categoryId) {
 /**
  * Handle one feed item. @returns {"published"|"merged"|"skipped"|"rejected"}
  */
-async function processItem(item, portal, portals, ids) {
-  // Guardrail 1 (before spending a model call): the item itself must be on an approved portal.
-  if (!isApproved(item.url, portals)) return "rejected";
+async function processItem(item, source, ids, hooks) {
+  // Guardrail 1 (before spending a model call): the item must be on the domain of the Source that served it.
+  if (!isOnSource(item.url, source)) return "rejected";
   if (await radarRepository.sourceUrlExists(item.url)) return "skipped";
 
-  // Same story already published by another portal: cite this source on that entry instead.
-  const duplicate = await findDuplicate(item, portal, ids.categoryId);
-  if (duplicate) return (await radarRepository.addSource(duplicate.id, portal.name, item.url)) ? "merged" : "skipped";
+  // Same story already published from another Source: cite this one on that entry instead. Only a
+  // Source approved for this feed, citing its own domain, can be merged in (checked above), and
+  // the merge is recorded as model-confirmed.
+  const duplicate = await findDuplicate(item, source, ids.categoryId, hooks);
+  if (duplicate) return (await radarRepository.addSource(duplicate.id, source.name, item.url, { modelConfirmed: true })) ? "merged" : "skipped";
 
   const brands = ids.brandId ? [] : ids.knownBrands;
-  const draft = await openaiProvider.writeRadarEntry(item, portal, { brands });
+  const draft = await openaiProvider.writeRadarEntry(item, source, { brands, ...hooks });
 
-  // Guardrail 1 (after): the entry must cite the item we read, and that source must be approved.
-  if (!draft || draft.sourceUrl !== item.url || !isApproved(draft.sourceUrl, portals)) return "rejected";
+  // Guardrail 1 (after): the entry must cite the item we read, on the Source's own domain.
+  if (!draft || draft.sourceUrl !== item.url) return "rejected";
 
   // Guardrail 2: the summary restates the source and adds nothing.
   const summary = squash(draft.summary || "");
   if (!summary) return "rejected";
-  const verdict = await openaiProvider.verifyRadarSummary(summary, item);
+  const verdict = await openaiProvider.verifyRadarSummary(summary, item, hooks);
   if (!verdict || verdict.addsClaims !== false) return "rejected";
 
   // Guardrail 3: a quote must be verbatim in the source, otherwise it is dropped (the entry stays).
   const quote = isVerbatim(draft.quote, `${item.title}\n${item.text}`) ? squash(draft.quote) : null;
 
-  // Brand: the portal's own, else named in the title, else the model's proposal. Only Brands known
-  // to the Category are ever accepted.
+  // Brand: the Source's own, else named in the title, else the model's proposal. Only Brands known
+  // to the Category are accepted, and a proposed one only when the item itself names it.
   let brandId = ids.brandId;
   if (!brandId) {
     const proposed = typeof draft.brand === "string" ? brands.find((b) => b.slug === draft.brand.trim().toLowerCase()) : null;
-    brandId = (detectBrand(item, brands) || proposed || {}).id ?? null;
+    const named = proposed && mentions(`${item.title}\n${item.text}`, proposed.name) ? proposed : null;
+    brandId = (detectBrand(item, brands) || named || {}).id ?? null;
   }
 
   const inserted = await radarRepository.insertEntry({
@@ -136,7 +144,7 @@ async function processItem(item, portal, portals, ids) {
     title: item.title,
     summary,
     quote,
-    sourcePortal: portal.name,
+    sourcePortal: source.name,
     sourceUrl: item.url,
     publishedAt: item.publishedAt || clock.now().toISOString(),
   });
@@ -144,38 +152,68 @@ async function processItem(item, portal, portals, ids) {
 }
 
 /**
- * Read every approved portal feed and publish new Radar Entries. Idempotent per source URL.
- * @returns {Promise<{portals: number, failedPortals: number, considered: number, published: number, merged: number, skipped: number, rejected: number, failed: number}>}
+ * Read every approved Source feed and publish new Radar Entries. Idempotent per source URL.
+ * The AI spend of the run is written to search_logs as "radar:ingest" and the daily and monthly
+ * budgets are checked before every item; when one is used up the run stops (`budgetExhausted`).
+ * Every run is recorded in job_runs.
+ * @returns {Promise<{sources: number, failedSources: number, considered: number, published: number, merged: number, skipped: number, rejected: number, failed: number, budgetExhausted: boolean, aiCostUSD: number, status: string}>}
  */
-async function ingestAll() {
-  const portals = loadPortals();
-  const result = { portals: portals.length, failedPortals: 0, considered: 0, published: 0, merged: 0, skipped: 0, rejected: 0, failed: 0 };
+function ingestAll() {
+  return jobRunService.recordRun(JOBS.RADAR_INGEST, runIngest);
+}
 
-  for (const portal of portals) {
-    try {
-      const categoryId = await radarRepository.findCategoryId(portal.category);
-      if (!categoryId) throw new Error(`unknown Category "${portal.category}"`);
-      const brandId = portal.brand ? await radarRepository.findBrandId(portal.brand) : null;
-      const knownBrands = brandId ? [] : await radarRepository.listCategoryBrands(portal.category);
-      const items = (await feedProvider.fetchFeed(portal.feedUrl))
-        .slice()
-        .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)))
-        .slice(0, config.radarMaxItemsPerPortal);
+async function runIngest() {
+  const sources = loadSources();
+  const result = { sources: sources.length, failedSources: 0, considered: 0, published: 0, merged: 0, skipped: 0, rejected: 0, failed: 0, budgetExhausted: false };
+  const spend = createSpendTracker();
+  const hooks = { onUsage: (usage) => spend.add(usage) };
+  const startedAt = Date.now();
+  let lastError = null;
 
-      for (const item of items) {
-        result.considered++;
-        try {
-          result[await processItem(item, portal, portals, { categoryId, brandId, knownBrands })]++;
-        } catch (error) {
-          result.failed++;
-          logger.error("Radar item failed", { portal: portal.name, url: item.url, error: error.message });
+  try {
+    for (const source of sources) {
+      if (result.budgetExhausted) break;
+      try {
+        const categoryId = await radarRepository.findCategoryId(source.category);
+        if (!categoryId) throw new Error(`unknown Category "${source.category}"`);
+        const brandId = source.brand ? await radarRepository.findBrandId(source.brand) : null;
+        const knownBrands = brandId ? [] : await radarRepository.listCategoryBrands(source.category);
+        const items = (await feedProvider.fetchFeed(source.feedUrl, { allowedDomains: source.domains }))
+          .slice()
+          .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)))
+          .slice(0, config.radarMaxItemsPerPortal);
+
+        for (const item of items) {
+          if (!(await costMonitorService.authorizeRequest(spend.cost)).authorized) {
+            result.budgetExhausted = true;
+            break;
+          }
+          result.considered++;
+          try {
+            result[await processItem(item, source, { categoryId, brandId, knownBrands }, hooks)]++;
+          } catch (error) {
+            result.failed++;
+            lastError = error.message;
+            logger.error("Radar item failed", { source: source.name, url: item.url, error: error.message });
+          }
         }
+      } catch (error) {
+        result.failedSources++;
+        lastError = error.message;
+        logger.error("Radar source failed", { source: source.name, error: error.message });
       }
-    } catch (error) {
-      result.failedPortals++;
-      logger.error("Radar portal failed", { portal: portal.name, error: error.message });
     }
+  } finally {
+    await costMonitorService.recordBackgroundSpend("radar:ingest", spend, {
+      latencyMs: Date.now() - startedAt,
+      errorMessage: lastError,
+    });
   }
+  result.aiCostUSD = spend.cost;
+  const everythingFailed = result.failedSources === result.sources && result.sources > 0;
+  const anyProblem = result.failedSources > 0 || result.failed > 0 || result.budgetExhausted;
+  result.status = everythingFailed ? "failed" : anyProblem ? "partial" : "ok";
+  if (lastError) result.error = lastError;
   return result;
 }
 
@@ -284,4 +322,4 @@ function parseLimit(raw) {
   return Math.min(n, 100);
 }
 
-module.exports = { ingestAll, listEntries, reportEntry, listReported, restoreEntry, titleOverlap, parseLimit, loadPortals, isVerbatim };
+module.exports = { ingestAll, listEntries, reportEntry, listReported, restoreEntry, titleOverlap, parseLimit, loadSources, isVerbatim };

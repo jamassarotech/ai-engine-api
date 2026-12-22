@@ -31,6 +31,15 @@ function cleanIdentifier(value) {
   return cleaned || null;
 }
 
+/** Offer links are rendered as hrefs: only plain web links are allowed. */
+function isWebUrl(value) {
+  try {
+    return ["http:", "https:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * @param {Object} response - SerpApi response ({ shopping_results: [...] })
  * @returns {Array<{title, vendor, price, currency, availability, url, modelNumber, gtin}>}
@@ -48,7 +57,7 @@ function normalizeShoppingResults(response) {
       modelNumber: cleanIdentifier(item.model_number),
       gtin: cleanIdentifier(item.gtin),
     }))
-    .filter((offer) => offer.title && offer.vendor && offer.price !== null && offer.url);
+    .filter((offer) => offer.title && offer.vendor && offer.price !== null && isWebUrl(offer.url));
 }
 
 module.exports = { normalizeShoppingResults, normalizeModelName, cleanIdentifier };

@@ -127,6 +127,8 @@ npm run dev
 ## Access control
 
 - `ALLOWED_ORIGINS` (comma-separated, default `http://localhost:3001`): browser origins allowed to call the API. Add the Vercel site URL here. Requests from other origins get `403`; requests without an `Origin` header (server to server, health checks) are not affected.
+- CORS allows `GET, POST, PUT, DELETE, OPTIONS` (the web app uses `PUT`/`DELETE` on `/api/tracked` and `DELETE` on `/api/saved`) for the allowed origins only.
+- Logs never contain request secrets: sign-in tokens, session tokens, anonymous ids, email addresses and `Authorization` values are replaced by `[redacted]` in every log entry (`src/utils/logger.js`).
 - `STATS_API_KEY`: the `/api/stats/*` endpoints require `Authorization: Bearer <STATS_API_KEY>` and return `401` otherwise (and for everyone if the variable is unset).
 
 ## Running the tests
@@ -138,6 +140,7 @@ npm test
 One command, no API keys and no local Postgres needed; only a running Docker daemon.
 
 - `npm test` starts a throwaway `postgres:15` container (`ai-engine-api-test-pg`, host port `54329`, override with `TEST_DB_PORT`), applies `src/db/migrations`, runs Jest, and removes the container afterwards. Tables are truncated before every test.
+- The suite runs with `TZ=Pacific/Auckland` (override with `TEST_TZ`) so time-zone mistakes fail loudly, and every request of a test file goes to one shared listening server (`tests/support/shared-supertest.js`) without connection reuse: a new throwaway server and port per request could reach another process's server (404 or foreign data) when several runs share a machine.
 - Tests live in `tests/api/` and call the Express app over HTTP (supertest) against the real database.
 - YouTube, Reddit, OpenAI and the shopping aggregator (`tests/fixtures/shopping-lg-c4.json`, a raw SerpApi response) are replaced at the provider boundary by fixtures (`tests/fixtures/`, fakes in `tests/support/fakes/`). In a test, use e.g. `outside.youtube.search.fail()` or `outside.openai.agentStep.calls`. OpenAI tool calling is scripted: `outside.openai.agentStep.script([toolStep([["search_youtube", {query}]]), finalStep(analysis)])` (builders in `tests/support/agent-steps.js`); without a script the fake plays a default plan (search both sources, look up Offers, answer).
 - To add another outside service (aggregator, feeds): add a fake file, one line in `tests/support/outside-services.js` and one `jest.mock` line in `tests/support/setup-after-env.js`. Existing tests are unaffected.
@@ -147,7 +150,8 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 
 - Every Offer carries `lastCheckedAt` and `isStale` (older than `OFFER_STALE_AFTER_HOURS`, default 24).
 - Serving a Product page or a Research Report marks its Products as viewed. Only Products viewed within `OFFER_REFRESH_VIEW_WINDOW_HOURS` (default 168) are refreshed; each refresh appends a price-history point per Offer.
-- The refresh runs from an in-process timer every `OFFER_REFRESH_INTERVAL_MINUTES` (default 60, `0` disables; suits a single Railway instance) and on demand with `POST /api/admin/refresh-offers` and `Authorization: Bearer <STATS_API_KEY>` (returns `{considered, refreshed, failed}`), e.g. from a Railway cron service if you scale out.
+- The refresh runs from an in-process timer every `OFFER_REFRESH_INTERVAL_MINUTES` (default 60, `0` disables; suits a single Railway instance) and on demand with `POST /api/admin/refresh-offers` and `Authorization: Bearer <STATS_API_KEY>` (returns `{considered, refreshed, failed, budgetExhausted, aiCostUSD, status}`), e.g. from a Railway cron service if you scale out.
+- The refresh's AI spend (Offer matching) is written to `search_logs` as `offers:refresh`, so the daily and monthly budgets see it, and matching stops once a budget is used up (`budgetExhausted`; Offers that need the AI stay undecided). Every run is also recorded in `job_runs` (see "Admin area").
 - `GET /api/products/:slug/price-history` returns `{slug, name, points: [{vendor, price, currency, availability, checkedAt}]}`, oldest first.
 - Time is read through `src/utils/clock.js`; tests set it with `clock.setNow(...)` (reset before each test).
 
@@ -166,7 +170,9 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 - `POST /api/auth/verify` `{ token, anonymousUserId? }` returns `{ sessionToken, user }`; the browser's anonymous userId (UUID v4) has its search history moved onto the account.
 - `GET /api/auth/me` returns `{ user }`; `POST /api/auth/sign-out` ends the session (204).
 - An account's history (`GET /api/users/:userId/searches`, where `:userId` is the account id) and searches made as that account need that account's session.
-- Env: `SITE_URL`, `EMAIL_PROVIDER` (`resend` or `console`), `RESEND_API_KEY`, `EMAIL_FROM`, `LOGIN_TOKEN_TTL_MINUTES`, `SESSION_TTL_DAYS`. With the `console` provider the link is only written to the log. Tests never send email (faked at `src/providers/email.provider`).
+- Env: `SITE_URL`, `EMAIL_PROVIDER` (`resend` or `console`), `RESEND_API_KEY`, `EMAIL_FROM`, `LOGIN_TOKEN_TTL_MINUTES`, `SESSION_TTL_DAYS`. With the `console` provider the link is only written to the log, so it **refuses to run when `NODE_ENV=production`**; in production a missing `RESEND_API_KEY` (or `EMAIL_FROM`) is a clear configuration error and no sign-in email is sent. Tests never send email (faked at `src/providers/email.provider`).
+- Rate limit on `POST /api/auth/magic-link` (in memory, per API instance, counts reset on restart): at most `AUTH_LINK_MAX_PER_EMAIL` (default 5) requests per email and `AUTH_LINK_MAX_PER_IP` (default 20) per client IP within `AUTH_LINK_WINDOW_MINUTES` (default 15). Beyond that: `429` with `Retry-After`.
+- Known limitation: the `anonymousUserId` sent to `POST /api/auth/verify` is trusted from the client. Whoever knows an anonymous browser's UUID could claim that browser's search history when signing in; it only matters if such a UUID leaks (they are random v4 ids, never shown to other shoppers). Not changed on purpose.
 
 ## Agentic search
 
@@ -214,13 +220,37 @@ Signed-in shoppers only (`Authorization: Bearer <sessionToken>`, else 401). A sh
 
 
 ### Tech Radar
-- Radar Entries are published automatically from approved portal feeds (RSS/Atom only, no scraping), under the ADR 0002 guardrails, enforced in code after the model call: the entry must cite its feed item URL on an approved portal domain, the verification step must not flag the summary as adding claims (otherwise rejected), and a quote is kept only if it is verbatim in the source item (otherwise dropped).
-- The approved portals are config: `src/config/radar-portals.json` (or the file named by `RADAR_PORTALS_FILE`), each with `name`, `feedUrl`, `category` (slug), optional `domains` and `brand`. Adding a portal needs no code change. The shipped feed URLs (TVs and Tech: Apple Newsroom, The Verge, Engadget, RTINGS) could not be checked live: verify each returns a valid RSS/Atom feed before production. A portal's `brand` is set on its entries; for general portals the Brand is detected from the entry title or proposed by the model, enforced in code so only Brands known to the Category (`category_brands`) are accepted.
-- Ingestion runs from an in-process timer every `RADAR_INGEST_INTERVAL_MINUTES` (default 60, `0` disables) and on demand with `POST /api/admin/ingest-radar` and the `STATS_API_KEY` bearer credential (returns counts). It is idempotent per source URL. `RADAR_MAX_ITEMS_PER_PORTAL` caps items read per portal per run.
+- Radar Entries are published automatically from approved Radar Sources' feeds (RSS/Atom only, no scraping), under the ADR 0002 guardrails, enforced in code after the model call: the entry must cite its feed item URL, which must sit on the domain of the Source that served it (not just any approved domain); the verification step must not flag the summary as adding claims (otherwise rejected); and a quote is kept only if it is verbatim in the source item (otherwise dropped).
+- The approved Sources are config: `src/config/radar-portals.json` (or the file named by `RADAR_PORTALS_FILE`), each with `name`, `feedUrl` (RSS/Atom), `category` (Category slug), optional `domains` (hosts that may be cited; defaults to the feed host) and optional `brand` (Brand slug). Adding a Source needs no code change. A Source's `brand` is set on its entries; for general Sources the Brand is detected from the entry title, or proposed by the model and accepted only if it is a Brand known to the Category (`category_brands`) **and** the item itself names it.
+- Ingestion runs from an in-process timer every `RADAR_INGEST_INTERVAL_MINUTES` (default 60, `0` disables) and on demand with `POST /api/admin/ingest-radar` and the `STATS_API_KEY` bearer credential. It is idempotent per source URL. `RADAR_MAX_ITEMS_PER_PORTAL` caps items read per Source per run. The result is `{sources, failedSources, considered, published, merged, skipped, rejected, failed, budgetExhausted, aiCostUSD, status}`.
+- AI spend: every ingestion run writes its spend to `search_logs` as `radar:ingest`, and the daily and monthly budgets are checked before every item; when one is used up the run stops and says so (`budgetExhausted: true`, status `partial`).
+- Feeds are fetched without following redirects to hosts other than the feed's own host or the Source's approved domains (http/https only).
 - `GET /api/radar?category=&brand=&limit=` returns `{entries: [...]}` of live entries, newest first (limit default 20, max 100). Each entry also carries `relatedProducts: [{slug,name}]` and `relatedReports: [{slug,title}]`, matched deterministically at read time: the Product's name (or short model name) is mentioned in the entry title/summary and Category/Brand do not contradict; reports are those recommending the matched Products.
-- `GET /api/radar?category=&brand=&limit=` returns `{entries: [...]}` of live entries, newest first (limit default 20, max 100).
-- Each entry also carries `sources: [{portal, url}]` (all cited sources; `sourcePortal`/`sourceUrl` stay the first one). Duplicates merge at ingestion: a new item from another portal, in the same Category, published within `RADAR_MERGE_WINDOW_HOURS` (default 72) of an existing entry, whose normalized title tokens overlap at least `RADAR_MERGE_MIN_OVERLAP` (default 0.5, Jaccard) is confirmed by the model (`confirmRadarDuplicate`); if confirmed its source is added to that entry instead of publishing a new one (ingest counts gain `merged`).
+- Each entry also carries `sources: [{portal, url, modelConfirmed}]` (all cited sources; `sourcePortal`/`sourceUrl` stay the first one). Duplicates merge at ingestion: a new item from another Source (on that Source's own domain), in the same Category, published within `RADAR_MERGE_WINDOW_HOURS` (default 72) of an existing entry, whose normalized title tokens overlap at least `RADAR_MERGE_MIN_OVERLAP` (default 0.5, Jaccard) is confirmed by the model (`confirmRadarDuplicate`); if confirmed its source is added to that entry (with `modelConfirmed: true`) instead of publishing a new one (ingest counts gain `merged`).
 - Report a problem (ADR 0002 guardrail 4): `POST /api/radar/:id/report` with `{reason}` (no sign-in) hides the entry at once; one report per client (hashed IP) per entry. Admin (stats key): `GET /api/admin/radar/reported` lists hidden reported entries with reasons, `POST /api/admin/radar/:id/restore` puts a checked entry back live.
+
+## Admin area
+
+Everything under `/api/admin` needs `Authorization: Bearer <STATS_API_KEY>`: `POST /refresh-offers`, `POST /ingest-radar`, `GET /radar/reported`, `POST /radar/:id/restore`, and `GET /job-runs?limit=&job=` (default 50, max 200).
+
+`GET /api/admin/job-runs` returns `{runs: [{id, job, status, startedAt, finishedAt, counts, error}]}`, newest first. Every run of the Offer refresh (`offer_refresh`) and Radar ingestion (`radar_ingest`) is recorded in the `job_runs` table (migration `140_`): `status` is `ok`, `partial` (some Products/feeds/items failed, or a budget ran out) or `failed` (everything failed, or the run threw; `error` carries the message). Check it after deploys and when a feed or the aggregator misbehaves.
+
+## Not built yet
+
+User stories from the spec that are not in any ticket's acceptance criteria and have not been built:
+
+- Product images and specs on the Product page (stories 15, 23).
+- Reviews, videos and quotes shown on the Product page (story 23).
+- Related Products on the Product page (story 29).
+- "Most-viewed Products" on Category pages (story 35).
+
+## Before production
+
+- [ ] Verify every feed URL in `src/config/radar-portals.json` returns a valid RSS/Atom feed (they could not be checked live when written), and fix or remove the ones that do not. Check `GET /api/admin/job-runs` after the first ingestion.
+- [ ] Set `RESEND_API_KEY` and `EMAIL_FROM` (the console email provider refuses to run in production), `STATS_API_KEY`, `ALLOWED_ORIGINS`, `SITE_URL`.
+- [ ] Set `AFFILIATE_VENDORS` to the Vendors you actually have affiliate links with.
+- [ ] Decide the daily/monthly AI budgets (`DAILY_BUDGET_USD`, `MONTHLY_BUDGET_USD`): Radar ingestion, background Offer refresh and searches all draw from them.
+
 ### ✅ Phase 1: Foundation (COMPLETED)
 - [x] npm dependencies installed
 - [x] Folder structure created
@@ -278,11 +308,14 @@ Signed-in shoppers only (`Authorization: Bearer <sessionToken>`, else 401). A sh
 | `YOUTUBE_API_KEY` | YouTube Data API key | Yes | - |
 | `OPENAI_API_KEY` | OpenAI API key | Yes | - |
 | `SERPAPI_API_KEY` | SerpApi key (shopping aggregator for Offers) | No | - |
-| `MATCH_CONFIDENCE_THRESHOLD` | Min agent confidence (0-1) to match a listing that has no model number or GTIN to a Product | No | `0.8` |
+| `MATCH_CONFIDENCE_THRESHOLD` | Min agent confidence (0-1) to match an Offer that has no model number or GTIN to a Product | No | `0.8` |
 | `AGENT_MAX_STEPS` | Max tool-using agent steps per search (the closing write-up is extra) | No | `8` |
 | `AGENT_MAX_SPEND_USD` | Max AI spend per search, in USD, checked between steps | No | `0.25` |
 | `AGENT_MODEL` | OpenAI model used by the agent loop | No | `gpt-4o` |
 | `AGENT_MIN_SOURCES` | Below this many sources the agent is asked to look for more evidence | No | `3` |
+| `AUTH_LINK_MAX_PER_EMAIL` | Sign-in link requests allowed per email in the window | No | `5` |
+| `AUTH_LINK_MAX_PER_IP` | Sign-in link requests allowed per client IP in the window | No | `20` |
+| `AUTH_LINK_WINDOW_MINUTES` | Window of the sign-in link rate limit | No | `15` |
 | `LOG_LEVEL` | Winston log level | No | `info` |
 | `REQUEST_TIMEOUT` | Request timeout (ms) | No | `30000` |
 | `MAX_SOURCES_PER_QUERY` | Max sources to fetch | No | `20` |

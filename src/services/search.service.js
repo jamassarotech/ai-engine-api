@@ -161,7 +161,7 @@ async function executeSearch(rawQuery, options = {}) {
  * @param {string} normalizedQuery - Normalized query
  * @param {string} slug - URL slug
  * @param {string} queryType - Query type
- * @param {Object} analysisResult - Analysis result from analysis service
+ * @param {Object} analysisResult - Result of the search agent
  * @param {string} [userId] - User ID from frontend localStorage
  * @returns {Promise<Object>} Stored result IDs
  */
@@ -218,7 +218,7 @@ async function storeSearchResult(
       pros: analysisResult.analysis.pros,
       cons: analysisResult.analysis.cons,
       warnings: analysisResult.analysis.warnings,
-      recommendations: analysisResult.analysis.recommendations,
+      productPicks: analysisResult.analysis.recommendations,
       quotes: analysisResult.analysis.quotes,
       confidence: analysisResult.analysis.confidence,
       ai_model: analysisResult.metadata.model,
@@ -275,7 +275,7 @@ async function formatCachedResponse(cachedResult) {
     pros: result.pros_json,
     cons: result.cons_json,
     warnings: result.warnings_json,
-    products: await productService.getProductsForRecommendations(
+    products: await productService.getProductsForReport(
       result.recommendations_json || [],
       query.original_query,
       { confidence: result.confidence, pros: result.pros_json, cons: result.cons_json },

@@ -15,7 +15,7 @@ const logger = require("../utils/logger");
  * @param {Array} data.pros - Array of pros
  * @param {Array} data.cons - Array of cons
  * @param {Array} data.warnings - Array of warnings
- * @param {Array} data.recommendations - Array of product recommendations
+ * @param {Array} data.productPicks - Products the report picks (stored as recommendations_json)
  * @param {Array} data.quotes - Array of quotes
  * @param {string} data.confidence - Confidence level (high, medium, low)
  * @param {string} data.ai_model - AI model used
@@ -31,7 +31,7 @@ async function create(data) {
     pros = [],
     cons = [],
     warnings = [],
-    recommendations = [],
+    productPicks = [],
     quotes = [],
     confidence,
     ai_model,
@@ -54,7 +54,7 @@ async function create(data) {
         JSON.stringify(pros),
         JSON.stringify(cons),
         JSON.stringify(warnings),
-        JSON.stringify(recommendations),
+        JSON.stringify(productPicks),
         JSON.stringify(quotes),
         confidence,
         ai_model,
@@ -132,7 +132,7 @@ async function update(queryId, data) {
     pros,
     cons,
     warnings,
-    recommendations,
+    productPicks,
     quotes,
     confidence,
     ai_model,
@@ -154,7 +154,7 @@ async function update(queryId, data) {
         JSON.stringify(pros),
         JSON.stringify(cons),
         JSON.stringify(warnings),
-        JSON.stringify(recommendations || []),
+        JSON.stringify(productPicks || []),
         JSON.stringify(quotes),
         confidence,
         ai_model,

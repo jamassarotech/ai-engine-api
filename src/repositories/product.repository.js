@@ -106,7 +106,7 @@ async function findOffers(productId) {
   try {
     const result = await pool.query(
       `SELECT v.name AS vendor, o.price::float AS price, o.currency, o.availability,
-              o.url, o.is_affiliate, o.last_checked_at
+              o.url, o.last_checked_at
        FROM offers o JOIN vendors v ON v.id = o.vendor_id
        WHERE o.product_id = $1
        ORDER BY ${OFFERS_ORDER}`,
