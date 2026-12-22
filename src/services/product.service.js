@@ -6,7 +6,6 @@ const { normalizeModelName, cleanIdentifier } = require("../providers/shopping.n
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
 const logger = require("../utils/logger");
-const config = require("../config");
 
 /**
  * Product Service
