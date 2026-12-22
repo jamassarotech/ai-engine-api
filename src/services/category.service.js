@@ -7,11 +7,12 @@ const { NotFoundError } = require("../utils/errors");
  */
 
 async function describe(category) {
-  const [productTypes, brands] = await Promise.all([
+  const [productTypes, brands, starterQuestions] = await Promise.all([
     categoryRepository.findProductTypes(category.id),
     categoryRepository.findBrands(category.id),
+    categoryRepository.findStarterQuestions(category.id),
   ]);
-  return { slug: category.slug, name: category.name, productTypes, brands };
+  return { slug: category.slug, name: category.name, productTypes, brands, starterQuestions };
 }
 
 async function listCategories() {

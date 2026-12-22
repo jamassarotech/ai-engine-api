@@ -34,6 +34,14 @@ function findProductTypes(categoryId) {
     )).rows);
 }
 
+function findStarterQuestions(categoryId) {
+  return wrap("Failed to list starter questions", async () =>
+    (await pool.query(
+      "SELECT question FROM category_starter_questions WHERE category_id = $1 ORDER BY position, id",
+      [categoryId],
+    )).rows.map((r) => r.question));
+}
+
 function findBrands(categoryId) {
   return wrap("Failed to list brands", async () =>
     (await pool.query(
@@ -76,5 +84,5 @@ function findClassificationData() {
 }
 
 module.exports = {
-  listCategories, findCategoryBySlug, findProductTypes, findBrands, findProducts, findClassificationData,
+  listCategories, findCategoryBySlug, findProductTypes, findBrands, findStarterQuestions, findProducts, findClassificationData,
 };
