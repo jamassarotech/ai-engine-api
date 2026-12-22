@@ -115,4 +115,48 @@ describe("Product page evidence from Research Reports", () => {
 
     expect(after).toEqual(before);
   });
+
+  test("claims are shown only when the report recommends exactly this Product", async () => {
+    outside.openai.agentStep.useReport(
+      report({ recommendations: [...fixture.analysis.recommendations, { name: "Samsung S90D OLED", summary: "ok", score: 80 }] }),
+    );
+    await search("lg c4 vs samsung s90d");
+    for (const slug of ["lg-c4-oled", "samsung-s90d-oled"]) {
+      const res = await evidence(slug);
+      expect(res.body).toMatchObject({ researched: true, hiddenClaims: "multiple_products", pros: [], cons: [], warnings: [] });
+      expect(res.body.report.slug).toBe("lg-c4-vs-samsung-s90d");
+      expect(res.body.videos.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("an unverified report shows quotes and videos but no pros, cons or warnings", async () => {
+    config.agentMaxSpendUSD = 0.005;
+    await search("is lg c4 worth it");
+    const res = await evidence();
+
+    expect(res.body).toMatchObject({ verified: false, hiddenClaims: "unverified", pros: [], cons: [], warnings: [] });
+    expect(res.body.videos.length).toBeGreaterThan(0);
+    expect(res.body.quotes).toHaveLength(1);
+  });
+
+  test("a verified single-Product report has no hidden claims", async () => {
+    await search("is lg c4 worth it");
+    expect((await evidence()).body.hiddenClaims).toBeNull();
+  });
+
+  test("a quote must match the source's capitalisation", async () => {
+    outside.openai.agentStep.useReport(
+      report({
+        quotes: [{ ...fixture.analysis.quotes[0], text: "GREAT PICTURE, BUT WATCH OUT FOR ABL IN BRIGHT ROOMS." }],
+      }),
+    );
+    await search("is lg c4 worth it");
+    expect((await evidence()).body.quotes).toEqual([]);
+  });
+
+  test("a report that did not complete is not evidence", async () => {
+    await search("is lg c4 worth it");
+    await pool.query("UPDATE queries SET status = 'failed'");
+    expect((await evidence()).body).toMatchObject({ researched: false, report: null });
+  });
 });

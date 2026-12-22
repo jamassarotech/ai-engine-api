@@ -1,6 +1,7 @@
 const { pool } = require("../db/connection");
 const { DatabaseError } = require("../utils/errors");
 const logger = require("../utils/logger");
+const { reportRecommends } = require("./report-match");
 
 /**
  * Product Repository
@@ -180,10 +181,11 @@ async function findPriceHistory(productId) {
 async function findReportEvidence(name) {
   try {
     const result = await pool.query(
-      `SELECT confidence, pros_json AS pros, cons_json AS cons
-       FROM query_results
-       WHERE recommendations_json @> jsonb_build_array(jsonb_build_object('name', $1::text))
-       ORDER BY generated_at DESC, id DESC
+      `SELECT r.confidence, r.pros_json AS pros, r.cons_json AS cons
+       FROM query_results r
+       JOIN queries q ON q.id = r.query_id
+       WHERE ${reportRecommends(1)}
+       ORDER BY r.generated_at DESC, r.id DESC
        LIMIT 1`,
       [name],
     );

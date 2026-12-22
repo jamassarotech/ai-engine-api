@@ -2,6 +2,7 @@ const categoryRepository = require("../repositories/category.repository");
 const productViewsRepository = require("../repositories/product-views.repository");
 const config = require("../config");
 const clock = require("../utils/clock");
+const { createTtlCache } = require("../utils/ttl-cache");
 const { NotFoundError } = require("../utils/errors");
 
 /**
@@ -10,6 +11,8 @@ const { NotFoundError } = require("../utils/errors");
  */
 
 const DAY_MS = 24 * 3600 * 1000;
+
+const mostViewedCache = createTtlCache();
 
 async function describe(category) {
   const [productTypes, brands, starterQuestions] = await Promise.all([
@@ -36,7 +39,8 @@ async function getCategory(slug, filters = {}) {
   const [info, rows, viewed] = await Promise.all([
     describe(category),
     categoryRepository.findProducts(category.id, filters),
-    productViewsRepository.findMostViewed(category.id, viewedSince, config.mostViewedLimit),
+    mostViewedCache.getOrLoad(category.id, () =>
+      productViewsRepository.findMostViewed(category.id, viewedSince, config.mostViewedLimit)),
   ]);
   return {
     ...info,

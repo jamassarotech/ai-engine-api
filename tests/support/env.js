@@ -24,3 +24,7 @@ process.env.SITE_URL = "https://deal-advisor.example.app";
 
 // Approved Radar portals used by tests/api/radar.test.js (feed fixtures only, never live)
 process.env.RADAR_PORTALS_FILE = require("path").join(__dirname, "../fixtures/radar-portals.json");
+
+// Tests count every view and never serve cached lists; the tests that exercise those limits set them back
+process.env.VIEW_COUNT_DEDUPE_MINUTES = "0";
+process.env.SHORT_CACHE_TTL_MINUTES = "0";

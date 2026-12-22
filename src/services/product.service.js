@@ -1,5 +1,4 @@
 const productRepository = require("../repositories/product.repository");
-const productViewsRepository = require("../repositories/product-views.repository");
 const config = require("../config");
 const openaiProvider = require("../providers/openai.provider");
 const shoppingProvider = require("../providers/shopping.provider");
@@ -11,10 +10,11 @@ const { createSpendTracker } = require("../utils/spend-tracker");
 const { JOBS } = require("../utils/constants");
 const dealScoreService = require("./deal-score.service");
 const classificationService = require("./classification.service");
-const relatedService = require("./related.service");
+const productRelatedService = require("./product-related.service");
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
-const { collectImages, collectSpecs } = require("./product-media");
+const mediaService = require("./product-media.service");
+const productViewService = require("./product-view.service");
 const logger = require("../utils/logger");
 const clock = require("../utils/clock");
 
@@ -60,7 +60,6 @@ async function resolveProduct(pick, queryText) {
  */
 async function formatProduct(product, extra = {}, evidence) {
   await productRepository.markViewed(product.id, clock.now());
-  await productViewsRepository.recordView(product.id, clock.now());
   const offers = await productRepository.findOffers(product.id);
   const history = await productRepository.findPriceHistory(product.id);
   const reportEvidence =
@@ -192,9 +191,10 @@ async function checkOffers(initialProduct, hooks = {}) {
         AVAILABILITY_RANK[offer.availability] < AVAILABILITY_RANK[current.availability]);
     if (better) cheapestByVendor.set(offer.vendor, offer);
   }
+  // New data adds to what is stored; a partial or empty result never shrinks it
   await productRepository.setMedia(product.id, {
-    images: collectImages(accepted),
-    specs: collectSpecs(accepted),
+    images: mediaService.mergeImages(product.images_json, mediaService.collectImages(accepted)),
+    specs: mediaService.mergeSpecs(product.specs_json, mediaService.collectSpecs(accepted)),
   });
   await productRepository.replaceOffers(product.id, [...cheapestByVendor.values()], clock.now());
   await productRepository.replaceUncertainMatches(product.id, uncertain);
@@ -330,19 +330,22 @@ async function getProductsForReport(picks = [], queryText = "", evidence = null)
   );
 }
 
-async function getProductBySlug(slug) {
+/**
+ * The Product page. This is the only place a Product view is counted.
+ * @param {string} slug
+ * @param {{ip?: string, userAgent?: string, method?: string}} [visitor] - who asked, for view counting only
+ */
+async function getProductBySlug(slug, visitor = {}) {
   const product = await productRepository.findBySlug(slug);
   if (!product) throw new NotFoundError("Product not found");
+  await productViewService.countView(product, visitor);
   const extra = {
     brand: product.brand_slug ? { slug: product.brand_slug, name: product.brand_name } : null,
     category: product.category_slug ? { slug: product.category_slug, name: product.category_name } : null,
-    images: (product.images_json || []).map((url, i, all) => ({
-      url,
-      alt: `${product.name}${all.length > 1 ? `, image ${i + 1} of ${all.length}` : ""}`,
-    })),
+    images: mediaService.presentImages(product.name, product.images_json),
     specs: product.specs_json || [],
     productType: product.type_slug ? { slug: product.type_slug, name: product.type_name } : null,
-    related: await relatedService.getRelated(product),
+    related: await productRelatedService.getRelated(product),
   };
   return formatProduct(product, extra);
 }

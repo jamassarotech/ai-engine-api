@@ -1,6 +1,7 @@
 const productRepository = require("../repositories/product.repository");
 const evidenceRepository = require("../repositories/product-evidence.repository");
 const { NotFoundError } = require("../utils/errors");
+const { isWebUrl } = require("../utils/url");
 
 /**
  * Product Evidence Service
@@ -9,8 +10,9 @@ const { NotFoundError } = require("../utils/errors");
  */
 
 const MAX_VIDEOS = 3;
-const squash = (text) => String(text || "").replace(/\s+/g, " ").trim().toLowerCase();
-const isUrl = (value) => typeof value === "string" && /^https?:\/\//i.test(value);
+// Whitespace is normalised; capitalisation must match
+const squash = (text) => String(text || "").replace(/\s+/g, " ").trim();
+const isUrl = isWebUrl;
 
 /** A quote is shown only if its text appears word for word in a source gathered for the report. */
 function verbatimQuotes(quotes, sources) {
@@ -32,6 +34,9 @@ const emptyEvidence = (product) => ({
   researched: false,
   verified: false,
   researchQuery: product.name,
+  // Why pros, cons and warnings are left out of a researched Product: "multiple_products" (the report
+  // compares several Products, so its claims are not about this one) or "unverified"; null when shown
+  hiddenClaims: null,
   report: null,
   videos: [],
   quotes: [],
@@ -52,9 +57,15 @@ async function getProductEvidence(slug) {
   if (!report) return emptyEvidence(product);
 
   const sources = await evidenceRepository.findSources(report.query_id);
+  // Claims are report-wide and unverified claims are never shown, so they are shown only when they
+  // can fairly be read as about this Product
+  const hiddenClaims =
+    report.recommendation_count !== 1 ? "multiple_products" : report.verified ? null : "unverified";
+  const showClaims = hiddenClaims === null;
   return {
     ...emptyEvidence(product),
     researched: true,
+    hiddenClaims,
     verified: report.verified,
     report: {
       slug: report.query_slug,
@@ -73,9 +84,9 @@ async function getProductEvidence(slug) {
         publishedAt: s.published_at ? new Date(s.published_at).toISOString() : null,
       })),
     quotes: verbatimQuotes(report.quotes_json, sources),
-    pros: withSources(report.pros_json),
-    cons: withSources(report.cons_json),
-    warnings: (report.warnings_json || []).map((w) => ({ warning: w.warning, severity: w.severity })),
+    pros: showClaims ? withSources(report.pros_json) : [],
+    cons: showClaims ? withSources(report.cons_json) : [],
+    warnings: showClaims ? (report.warnings_json || []).map((w) => ({ warning: w.warning, severity: w.severity })) : [],
   };
 }
 
