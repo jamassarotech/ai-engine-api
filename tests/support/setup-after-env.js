@@ -44,6 +44,8 @@ beforeEach(async () => {
   }
 });
 
+beforeAll(() => require("supertest").ready());
+
 afterAll(async () => {
   await require("supertest").closeShared();
   await pool.end();

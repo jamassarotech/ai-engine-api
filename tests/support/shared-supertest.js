@@ -12,7 +12,7 @@ let server = null;
 function sharedServer() {
   if (!server) {
     server = http.createServer(require("../../src/app"));
-    server.listen(0, "127.0.0.1"); // bound synchronously: supertest reads address() right away
+    server.listen(0, "127.0.0.1");
   }
   return server;
 }
@@ -21,6 +21,18 @@ function request(app) {
   return real(typeof app === "function" ? sharedServer() : app);
 }
 Object.assign(request, real);
+
+/**
+ * Resolves once the shared server is accepting connections. Awaited before the first test of a
+ * file: supertest reads server.address() when a request starts and, finding none, would start
+ * (and later close) a server of its own, which is exactly the churn this module avoids.
+ */
+request.ready = () =>
+  new Promise((resolve) => {
+    const s = sharedServer();
+    if (s.listening) resolve();
+    else s.once("listening", resolve);
+  });
 
 /** Called after the last test of a file. */
 request.closeShared = () =>
