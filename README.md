@@ -87,6 +87,7 @@ cp .env.example .env
 Required environment variables:
 - `YOUTUBE_API_KEY` - Get from [Google Cloud Console](https://console.cloud.google.com/)
 - `OPENAI_API_KEY` - Get from [OpenAI Platform](https://platform.openai.com/)
+- `SERPAPI_API_KEY` - (optional) Get from [SerpApi](https://serpapi.com/); Google Shopping source for Product Offers. Without it Products have no Offers.
 - `DB_*` - PostgreSQL database credentials
 
 ### 3. Set Up PostgreSQL Database
@@ -133,9 +134,15 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 
 - `npm test` starts a throwaway `postgres:15` container (`ai-engine-api-test-pg`, host port `54329`, override with `TEST_DB_PORT`), applies `src/db/migrations`, runs Jest, and removes the container afterwards. Tables are truncated before every test.
 - Tests live in `tests/api/` and call the Express app over HTTP (supertest) against the real database.
-- YouTube, Reddit and OpenAI are replaced at the provider boundary by fixtures (`tests/fixtures/`, fakes in `tests/support/fakes/`). In a test, use e.g. `outside.youtube.search.fail()` or `outside.openai.generateAnalysis.calls`.
+- YouTube, Reddit, OpenAI and the shopping aggregator (`tests/fixtures/shopping-lg-c4.json`, a raw SerpApi response) are replaced at the provider boundary by fixtures (`tests/fixtures/`, fakes in `tests/support/fakes/`). In a test, use e.g. `outside.youtube.search.fail()` or `outside.openai.generateAnalysis.calls`.
 - To add another outside service (aggregator, feeds): add a fake file, one line in `tests/support/outside-services.js` and one `jest.mock` line in `tests/support/setup-after-env.js`. Existing tests are unaffected.
 - The old `npm run test:*` scripts in `tests/` are manual and call live APIs.
+
+## Products and Offers
+
+- `POST /api/search` and `GET /api/search/:slug` return `products: [{ slug, name, summary, score, offers }]`.
+- `GET /api/products/:slug` returns `{ slug, name, offers }` (404 if unknown).
+- An Offer is `{ vendor, price, currency, availability, url, isAffiliate, lastCheckedAt }`, ordered by price, then availability. A Product with no Offers has `offers: []`.
 
 ## 📋 Available Scripts
 
@@ -202,6 +209,7 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 | `DB_PASSWORD` | Database password | Yes | - |
 | `YOUTUBE_API_KEY` | YouTube Data API key | Yes | - |
 | `OPENAI_API_KEY` | OpenAI API key | Yes | - |
+| `SERPAPI_API_KEY` | SerpApi key (shopping aggregator for Offers) | No | - |
 | `LOG_LEVEL` | Winston log level | No | `info` |
 | `REQUEST_TIMEOUT` | Request timeout (ms) | No | `30000` |
 | `MAX_SOURCES_PER_QUERY` | Max sources to fetch | No | `20` |

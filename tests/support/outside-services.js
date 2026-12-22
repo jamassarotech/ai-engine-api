@@ -11,6 +11,7 @@ const registry = {
   youtube: require("./fakes/youtube"),
   reddit: require("./fakes/reddit"),
   openai: require("./fakes/openai"),
+  shopping: require("./fakes/shopping"),
 };
 
 function resetAll() {

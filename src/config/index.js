@@ -22,6 +22,7 @@ const config = {
 
   // External APIs
   youtubeApiKey: process.env.YOUTUBE_API_KEY || "",
+  serpApiKey: process.env.SERPAPI_API_KEY || "",
   openaiApiKey: process.env.OPENAI_API_KEY || "",
   googleSearchApiKey: process.env.GOOGLE_SEARCH_API_KEY || "",
   googleSearchEngineId: process.env.GOOGLE_SEARCH_ENGINE_ID || "",

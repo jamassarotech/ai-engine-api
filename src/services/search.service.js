@@ -8,7 +8,7 @@ const sourceRepository = require("../repositories/source.repository");
 const logRepository = require("../repositories/log.repository");
 const logger = require("../utils/logger");
 const { ValidationError, DatabaseError } = require("../utils/errors");
-const { enrichRecommendations } = require("../utils/amazon");
+const productService = require("./product.service");
 
 /**
  * Search Service
@@ -269,7 +269,9 @@ async function formatCachedResponse(cachedResult) {
     pros: result.pros_json,
     cons: result.cons_json,
     warnings: result.warnings_json,
-    recommendations: enrichRecommendations(result.recommendations_json || []),
+    products: await productService.getProductsForRecommendations(
+      result.recommendations_json || [],
+    ),
     quotes: result.quotes_json,
     sources: {
       youtube: youtubeSources,
@@ -299,7 +301,7 @@ async function formatFreshResponse(storedResult, analysisResult) {
     summary: analysisResult.analysis.summary,
     pros: analysisResult.analysis.pros,
     cons: analysisResult.analysis.cons,
-    recommendations: enrichRecommendations(
+    products: await productService.resolveProductsWithOffers(
       analysisResult.analysis.recommendations || [],
     ),
     warnings: analysisResult.analysis.warnings,
