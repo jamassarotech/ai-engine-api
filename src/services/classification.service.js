@@ -11,11 +11,23 @@ const TYPE_KEYWORDS = {
   tvs: /\b(tvs?|televisions?|oled|qled|mini[- ]?led)\b/i,
   laptops: /\b(laptops?|macbooks?|notebooks?|chromebooks?)\b/i,
   smartphones: /\b(phones?|smartphones?|iphones?|galaxy s\d*|pixel)\b/i,
+  handhelds: /\b(handhelds?|steam deck|rog ally|legion go|switch lite)\b/i,
+  consoles: /\b(consoles?|playstation|ps[345]( pro)?|xbox|nintendo switch|switch 2)\b/i,
+  accessories: /\b(controllers?|gamepads?|gaming headsets?|joy-?cons?)\b/i,
+};
+
+// Product lines that name their Brand without saying so (keyed by Brand slug).
+const BRAND_ALIASES = {
+  sony: /\b(playstation|ps[345]|dualsense)\b/i,
+  microsoft: /\bxbox\b/i,
+  nintendo: /\b(nintendo|switch( 2| oled| lite)?|joy-?cons?)\b/i,
+  valve: /\bsteam deck\b/i,
 };
 
 const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
 
-function mentions(text, brand) {
+function mentions(text, brand, { aliases = false } = {}) {
+  if (aliases && BRAND_ALIASES[brand.slug] && BRAND_ALIASES[brand.slug].test(text)) return true;
   const escaped = brand.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`\\b${escaped}\\b`, "i").test(text);
 }
@@ -24,7 +36,8 @@ function pickBrand(rec, queryText, brands) {
   const named = brands.find((b) => same(b.slug, rec.brand) || same(b.name, rec.brand));
   if (named) return named;
   return (
-    brands.find((b) => mentions(rec.name || "", b)) ||
+    // product lines (PlayStation, Xbox) name their Brand only in the Product's own name
+    brands.find((b) => mentions(rec.name || "", b, { aliases: true })) ||
     brands.find((b) => mentions(queryText || "", b)) ||
     null
   );
@@ -33,8 +46,14 @@ function pickBrand(rec, queryText, brands) {
 function pickType(rec, queryText, types) {
   const named = types.find((t) => same(t.slug, rec.productType) || same(t.name, rec.productType));
   if (named) return named;
+  // The keyword that appears first wins: "Steam Deck OLED" is a handheld, "best tv for ps5" a TV.
   for (const text of [rec.name || "", queryText || ""]) {
-    const found = types.find((t) => TYPE_KEYWORDS[t.slug] && TYPE_KEYWORDS[t.slug].test(text));
+    let found = null;
+    let at = Infinity;
+    for (const t of types) {
+      const m = TYPE_KEYWORDS[t.slug] && TYPE_KEYWORDS[t.slug].exec(text);
+      if (m && m.index < at) { found = t; at = m.index; }
+    }
     if (found) return found;
   }
   return null;

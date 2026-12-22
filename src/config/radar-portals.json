@@ -41,6 +41,32 @@
       "domains": [
         "theverge.com"
       ]
+    },
+    {
+      "name": "The Verge (Games)",
+      "feedUrl": "https://www.theverge.com/rss/games/index.xml",
+      "category": "video-games",
+      "domains": [
+        "theverge.com"
+      ]
+    },
+    {
+      "name": "PlayStation Blog",
+      "feedUrl": "https://blog.playstation.com/feed/",
+      "category": "video-games",
+      "brand": "sony",
+      "domains": [
+        "playstation.com"
+      ]
+    },
+    {
+      "name": "Xbox Wire",
+      "feedUrl": "https://news.xbox.com/en-us/feed/",
+      "category": "video-games",
+      "brand": "microsoft",
+      "domains": [
+        "xbox.com"
+      ]
     }
   ]
 }
