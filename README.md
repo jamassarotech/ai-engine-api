@@ -151,6 +151,16 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 - `GET /api/products/:slug/price-history` returns `{slug, name, points: [{vendor, price, currency, availability, checkedAt}]}`, oldest first.
 - Time is read through `src/utils/clock.js`; tests set it with `clock.setNow(...)` (reset before each test).
 
+## Accounts (magic-link sign-in)
+
+Passwordless. All under `/api/auth`; the session token is opaque and sent as `Authorization: Bearer <sessionToken>` (the frontend is on another origin, so no cookies).
+
+- `POST /api/auth/magic-link` `{ email }` returns 202 and emails a single-use link (`<SITE_URL>/auth/verify?token=...`, expires after `LOGIN_TOKEN_TTL_MINUTES`).
+- `POST /api/auth/verify` `{ token, anonymousUserId? }` returns `{ sessionToken, user }`; the browser's anonymous userId (UUID v4) has its search history moved onto the account.
+- `GET /api/auth/me` returns `{ user }`; `POST /api/auth/sign-out` ends the session (204).
+- An account's history (`GET /api/users/:userId/searches`, where `:userId` is the account id) and searches made as that account need that account's session.
+- Env: `SITE_URL`, `EMAIL_PROVIDER` (`resend` or `console`), `RESEND_API_KEY`, `EMAIL_FROM`, `LOGIN_TOKEN_TTL_MINUTES`, `SESSION_TTL_DAYS`. With the `console` provider the link is only written to the log. Tests never send email (faked at `src/providers/email.provider`).
+
 ## Products and Offers
 
 - `POST /api/search` and `GET /api/search/:slug` return `products: [{ slug, name, summary, score, offers }]`.
