@@ -10,10 +10,12 @@ jest.mock("../../src/providers/shopping.provider", () => require("./outside-serv
 jest.mock("../../src/providers/feed.provider", () => require("./outside-services").providerModule("feed"));
 
 const clock = require("../../src/utils/clock");
+const rateLimit = require("../../src/middleware/rateLimit");
 
 beforeEach(() => {
   outside.resetAll();
   clock.reset();
+  rateLimit.resetAll();
 });
 
 // Clean database between tests: wipe every table the migrations created.

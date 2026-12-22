@@ -94,6 +94,10 @@ const config = {
   siteUrl: (process.env.SITE_URL || "http://localhost:3001").replace(/\/+$/, ""),
   loginTokenTtlMinutes: parseInt(process.env.LOGIN_TOKEN_TTL_MINUTES || "15", 10),
   sessionTtlDays: parseInt(process.env.SESSION_TTL_DAYS || "30", 10),
+  // Sign-in link requests: at most N per email and M per client IP within the window (in memory, one instance)
+  authLinkMaxPerEmail: parseInt(process.env.AUTH_LINK_MAX_PER_EMAIL || "5", 10),
+  authLinkMaxPerIp: parseInt(process.env.AUTH_LINK_MAX_PER_IP || "20", 10),
+  authLinkWindowMinutes: parseFloat(process.env.AUTH_LINK_WINDOW_MINUTES || "15"),
   // Email delivery: "resend" (HTTPS API) or "console" (logs the message, never sends)
   emailProvider: process.env.EMAIL_PROVIDER || (process.env.RESEND_API_KEY ? "resend" : "console"),
   resendApiKey: process.env.RESEND_API_KEY || "",
