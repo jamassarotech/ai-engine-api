@@ -1,6 +1,8 @@
 const productRepository = require("../repositories/product.repository");
+const config = require("../config");
+const openaiProvider = require("../providers/openai.provider");
 const shoppingProvider = require("../providers/shopping.provider");
-const { normalizeModelName } = require("../providers/shopping.normalize");
+const { normalizeModelName, cleanIdentifier } = require("../providers/shopping.normalize");
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
 const logger = require("../utils/logger");
@@ -34,26 +36,114 @@ async function resolveProduct(name) {
 
 async function formatProduct(product, extra = {}) {
   const offers = await productRepository.findOffers(product.id);
-  return { slug: product.slug, name: product.name, ...extra, offers: offers.map(formatOffer) };
+  return {
+    slug: product.slug,
+    name: product.name,
+    modelNumber: product.model_number,
+    gtin: product.gtin,
+    ...extra,
+    offers: offers.map(formatOffer),
+  };
+}
+
+function mostCommon(values) {
+  const counts = new Map();
+  for (const v of values) counts.set(v, (counts.get(v) || 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+}
+
+/** True when every word of the Product name appears in the listing title. */
+function titleMentionsProduct(product, listing) {
+  const title = new Set(normalizeModelName(listing.title).split(" "));
+  return product.normalized_name.split(" ").every((word) => title.has(word));
 }
 
 /**
- * Fetch fresh Offers for a Product. Basic exact matching: the aggregator title must
- * normalize to the same model name. One Offer (the cheapest) per Vendor.
+ * A Product learns its model number / GTIN from the listings that carry identifiers and
+ * whose title mentions it. Identifiers already stored are never replaced.
  */
-async function refreshOffers(product) {
+async function learnIdentifiers(product, listings) {
+  if (product.model_number && product.gtin) return product;
+  const anchors = listings.filter((l) => (l.modelNumber || l.gtin) && titleMentionsProduct(product, l));
+  const modelNumber = product.model_number ? null : mostCommon(anchors.map((l) => cleanIdentifier(l.modelNumber)).filter(Boolean));
+  const gtin = product.gtin ? null : mostCommon(anchors.map((l) => cleanIdentifier(l.gtin)).filter(Boolean));
+  if (!modelNumber && !gtin) return product;
+  return productRepository.setIdentifiers(product.id, { modelNumber, gtin });
+}
+
+/**
+ * Identifier verdict for a listing: "match", "mismatch", or "unknown" when the listing and
+ * the Product share no identifier type. GTIN is checked first, then model number.
+ */
+function matchByIdentifier(product, listing) {
+  const gtin = cleanIdentifier(listing.gtin);
+  const model = cleanIdentifier(listing.modelNumber);
+  if (gtin && product.gtin) return gtin === product.gtin ? "match" : "mismatch";
+  if (model && product.model_number) return model === product.model_number ? "match" : "mismatch";
+  return "unknown";
+}
+
+/**
+ * Ask the agent about listings that identifiers could not settle.
+ * @returns {Promise<Array<{listing, confidence: number|null, reason: string}>>} verdict per listing
+ */
+async function proposeMatches(product, listings) {
+  let proposals = null;
+  try {
+    proposals = await openaiProvider.matchListings(
+      { name: product.name, modelNumber: product.model_number },
+      listings,
+    );
+  } catch (error) {
+    logger.warn("Match proposal failed", { product: product.slug, error: error.message });
+  }
+  return listings.map((listing, index) => {
+    if (!proposals) return { listing, confidence: null, reason: "agent_unavailable" };
+    const proposal = proposals.find((p) => p.index === index);
+    return { listing, confidence: proposal ? proposal.confidence : null, reason: "low_confidence" };
+  });
+}
+
+/**
+ * Fetch fresh Offers for a Product. Listings are matched to the Product by model number or
+ * GTIN first; listings with neither are accepted only when the agent's confidence reaches
+ * the configured threshold. Uncertain listings are left out and recorded for review.
+ * One Offer (the cheapest) per Vendor.
+ * @returns {Promise<Object>} the Product row, with any identifiers just learned
+ */
+async function refreshOffers(initialProduct) {
   let found = [];
   try {
-    found = await shoppingProvider.searchOffers(product.name);
+    found = await shoppingProvider.searchOffers(initialProduct.name);
   } catch (error) {
     // Keep the previous Offers rather than wiping them on an outage.
-    logger.warn("Offers lookup failed", { product: product.slug, error: error.message });
-    return;
+    logger.warn("Offers lookup failed", { product: initialProduct.slug, error: error.message });
+    return initialProduct;
+  }
+
+  const product = await learnIdentifiers(initialProduct, found);
+  const accepted = [];
+  const undecided = [];
+  for (const listing of found) {
+    const verdict = matchByIdentifier(product, listing);
+    if (verdict === "match") accepted.push(listing);
+    else if (verdict === "unknown") undecided.push(listing);
+  }
+
+  const uncertain = [];
+  if (undecided.length > 0) {
+    const threshold = config.matchConfidenceThreshold;
+    for (const verdict of await proposeMatches(product, undecided)) {
+      if (verdict.confidence !== null && verdict.confidence >= threshold) {
+        accepted.push(verdict.listing);
+      } else {
+        uncertain.push({ ...verdict.listing, confidence: verdict.confidence, reason: verdict.reason });
+      }
+    }
   }
 
   const cheapestByVendor = new Map();
-  for (const offer of found) {
-    if (normalizeModelName(offer.title) !== product.normalized_name) continue;
+  for (const offer of accepted) {
     const current = cheapestByVendor.get(offer.vendor);
     const better =
       !current ||
@@ -63,6 +153,8 @@ async function refreshOffers(product) {
     if (better) cheapestByVendor.set(offer.vendor, offer);
   }
   await productRepository.replaceOffers(product.id, [...cheapestByVendor.values()]);
+  await productRepository.replaceUncertainMatches(product.id, uncertain);
+  return product;
 }
 
 function recommendationExtra(rec) {
@@ -77,8 +169,8 @@ async function resolveProductsWithOffers(recommendations = []) {
   return Promise.all(
     recommendations.map(async (rec) => {
       const product = await resolveProduct(rec.name);
-      await refreshOffers(product);
-      return formatProduct(product, recommendationExtra(rec));
+      const refreshed = await refreshOffers(product);
+      return formatProduct(refreshed, recommendationExtra(rec));
     }),
   );
 }
