@@ -7,7 +7,12 @@ jest.mock("../../src/providers/reddit.provider", () => require("./outside-servic
 jest.mock("../../src/providers/openai.provider", () => require("./outside-services").providerModule("openai"));
 jest.mock("../../src/providers/shopping.provider", () => require("./outside-services").providerModule("shopping"));
 
-beforeEach(() => outside.resetAll());
+const clock = require("../../src/utils/clock");
+
+beforeEach(() => {
+  outside.resetAll();
+  clock.reset();
+});
 
 // Clean database between tests: wipe every table the migrations created.
 beforeEach(async () => {

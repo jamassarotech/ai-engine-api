@@ -8,6 +8,7 @@ const corsMiddleware = require("./middleware/cors");
 const searchRoutes = require("./routes/search.routes");
 const statsRoutes = require("./routes/stats.routes");
 const productRoutes = require("./routes/product.routes");
+const productController = require("./controllers/product.controller");
 
 /**
  * Express App Setup
@@ -43,6 +44,7 @@ app.get("/health", (req, res) => {
 app.use("/api", searchRoutes);
 app.use("/api", productRoutes);
 app.use("/api/stats", requireStatsKey, statsRoutes);
+app.post("/api/admin/refresh-offers", requireStatsKey, productController.refreshOffers);
 
 // Root endpoint
 app.get("/", (req, res) => {
@@ -55,6 +57,8 @@ app.get("/", (req, res) => {
       search: "POST /api/search",
       searchBySlug: "GET /api/search/:slug",
       productBySlug: "GET /api/products/:slug",
+      priceHistory: "GET /api/products/:slug/price-history",
+      refreshOffers: "POST /api/admin/refresh-offers",
       stats: {
         cost: "GET /api/stats/cost",
         budget: "GET /api/stats/budget",
