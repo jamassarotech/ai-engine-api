@@ -4,6 +4,10 @@ const openaiProvider = require("../providers/openai.provider");
 const shoppingProvider = require("../providers/shopping.provider");
 const { normalizeModelName, cleanIdentifier } = require("../providers/shopping.normalize");
 const trackingService = require("./tracking.service");
+const costMonitorService = require("./cost-monitor.service");
+const jobRunService = require("./job-run.service");
+const { createSpendTracker } = require("../utils/spend-tracker");
+const { JOBS } = require("../utils/constants");
 const dealScoreService = require("./deal-score.service");
 const classificationService = require("./classification.service");
 const { generateSlug } = require("../utils/slug");
@@ -111,15 +115,19 @@ function matchByIdentifier(product, listing) {
  */
 async function proposeMatches(product, listings, hooks = {}) {
   let proposals = null;
+  // A spend limit (per-search cap, daily or monthly budget) leaves the Offers undecided, not guessed.
+  if (hooks.canSpend && !(await hooks.canSpend())) {
+    return listings.map((listing) => ({ listing, confidence: null, reason: "spend_limit" }));
+  }
   try {
-    proposals = await openaiProvider.matchListings(
+    proposals = await openaiProvider.matchOffers(
       { name: product.name, modelNumber: product.model_number },
       listings,
       { onUsage: hooks.onUsage },
     );
   } catch (error) {
     logger.warn("Match proposal failed", { product: product.slug, error: error.message });
-    if (hooks.onFailure) hooks.onFailure({ tool: "match_listings", product: product.slug, error: error.message });
+    if (hooks.onFailure) hooks.onFailure({ tool: "match_offers", product: product.slug, error: error.message });
   }
   return listings.map((listing, index) => {
     if (!proposals) return { listing, confidence: null, reason: "agent_unavailable" };
@@ -134,6 +142,7 @@ async function proposeMatches(product, listings, hooks = {}) {
  * the configured threshold. Uncertain listings are left out and recorded for review.
  * One Offer (the cheapest) per Vendor.
  * @param {Object} [hooks] - `onUsage(usage)` receives the AI spend of the matching call;
+ *   `canSpend()` is asked before every matching call: false skips it and leaves those Offers out;
  *   `onFailure(failure)` is told when the aggregator or the matching call failed
  * @returns {Promise<Object>} the Product row, with any identifiers just learned
  */
@@ -197,25 +206,52 @@ async function refreshOffers(product, hooks = {}) {
 /**
  * Background job: re-check the Offers of Products viewed within the viewed window.
  * Triggered by the in-process timer (server.js) or POST /api/admin/refresh-offers.
- * One Product failing never stops the run.
- * @returns {Promise<{considered: number, refreshed: number, failed: number}>}
+ * One Product failing never stops the run. The AI spend of the matching calls is written to
+ * search_logs as "offers:refresh"; the daily and monthly budgets are respected (matching is
+ * skipped once one is used up, `budgetExhausted` says so). Every run is recorded in job_runs.
+ * @returns {Promise<{considered: number, refreshed: number, failed: number, budgetExhausted: boolean, status: string}>}
  */
-async function refreshViewedProducts() {
+function refreshViewedProducts() {
+  return jobRunService.recordRun(JOBS.OFFER_REFRESH, runOfferRefresh);
+}
+
+async function runOfferRefresh() {
   const viewedSince = new Date(clock.now().getTime() - config.offerRefreshViewWindowHours * HOUR_MS);
   const products = await productRepository.findRefreshable(viewedSince, config.offerRefreshMaxProducts);
+  const spend = createSpendTracker();
+  const startedAt = Date.now();
+  let budgetExhausted = false;
+  let lastError = null;
+  const hooks = {
+    onUsage: (usage) => spend.add(usage),
+    canSpend: async () => {
+      const ok = (await costMonitorService.authorizeRequest(spend.cost)).authorized;
+      if (!ok) budgetExhausted = true;
+      return ok;
+    },
+  };
   let refreshed = 0;
   let failed = 0;
-  for (const product of products) {
-    try {
-      if ((await checkOffers(product)).ok) refreshed += 1;
-      else failed += 1;
-    } catch (error) {
-      failed += 1;
-      logger.error("Offer refresh failed", { product: product.slug, error: error.message });
+  try {
+    for (const product of products) {
+      try {
+        if ((await checkOffers(product, hooks)).ok) refreshed += 1;
+        else failed += 1;
+      } catch (error) {
+        failed += 1;
+        lastError = error.message;
+        logger.error("Offer refresh failed", { product: product.slug, error: error.message });
+      }
     }
+  } finally {
+    await costMonitorService.recordBackgroundSpend("offers:refresh", spend, {
+      latencyMs: Date.now() - startedAt,
+      errorMessage: lastError,
+    });
   }
   logger.info("Offer refresh run finished", { considered: products.length, refreshed, failed });
-  return { considered: products.length, refreshed, failed };
+  const status = failed === 0 && !budgetExhausted ? "ok" : refreshed === 0 && failed > 0 ? "failed" : "partial";
+  return { considered: products.length, refreshed, failed, budgetExhausted, aiCostUSD: spend.cost, status, ...(lastError && { error: lastError }) };
 }
 
 async function getPriceHistory(slug) {

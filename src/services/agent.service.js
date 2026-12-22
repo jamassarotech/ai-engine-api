@@ -7,6 +7,7 @@ const config = require("../config");
 const logger = require("../utils/logger");
 const { aiAnalysisSchema } = require("../utils/schemas");
 const { ProviderError, AIError } = require("../utils/errors");
+const { STOP_REASONS } = require("../utils/constants");
 
 /**
  * Agent Service
@@ -29,6 +30,7 @@ const { ProviderError, AIError } = require("../utils/errors");
  *   { type: "thin_evidence", sourceCount, minSources }             the agent is sent back for more
  *   { type: "stopped",      reason, note }   reason: "step_cap" | "spend_cap" | "budget_exhausted"
  *   { type: "verification", status, checked, dropped }             status: "checked" | "skipped" | "failed"
+ *                                                                  (skipped/failed: only claims tied to gathered evidence ship)
  *   { type: "products",     count }                                Products and Offers resolved
  *   { type: "completed",    steps, spendUSD, stopReason }
  */
@@ -100,9 +102,16 @@ async function runSearchAgent({ query, queryType, spend, onProgress }) {
   const sourcesByUrl = new Map();
   const failures = [];
   const refreshed = new Map();
+  let matchingSkipped = false;
   const hooks = {
     onUsage: (usage) => spend.add(usage),
     onFailure: (failure) => failures.push(failure),
+    // Offer matching is AI spend too: it stops at the per-search cap and at the daily/monthly budgets
+    canSpend: async () => {
+      const ok = spend.cost < maxSpend && (await costMonitorService.authorizeRequest(spend.cost)).authorized;
+      if (!ok) matchingSkipped = true;
+      return ok;
+    },
     refreshed,
   };
   let step = 0;
@@ -181,13 +190,13 @@ async function runSearchAgent({ query, queryType, spend, onProgress }) {
   }
 
   async function limitReached() {
-    if (step >= maxSteps) return { reason: "step_cap", note: `Stopped at the step limit (${maxSteps} steps); the report uses the evidence gathered so far.` };
-    if (spend.cost >= maxSpend) return { reason: "spend_cap", note: `Stopped at the per-search spend limit ($${maxSpend}); the report uses the evidence gathered so far.` };
+    if (step >= maxSteps) return { reason: STOP_REASONS.STEP_CAP, note: `Stopped at the step limit (${maxSteps} steps); the report uses the evidence gathered so far.` };
+    if (spend.cost >= maxSpend) return { reason: STOP_REASONS.SPEND_CAP, note: `Stopped at the per-search spend limit ($${maxSpend}); the report uses the evidence gathered so far.` };
     if (step > 0) {
       const auth = await costMonitorService.authorizeRequest(spend.cost);
       if (!auth.authorized) {
         const period = String(auth.reason || "").startsWith("monthly") ? "monthly" : "daily";
-        return { reason: "budget_exhausted", period, note: `Stopped because the ${period} AI budget ran out; the report uses the evidence gathered so far.` };
+        return { reason: STOP_REASONS.BUDGET_EXHAUSTED, period, note: `Stopped because the ${period} AI budget ran out; the report uses the evidence gathered so far.` };
       }
     }
     return null;
@@ -267,11 +276,13 @@ async function runSearchAgent({ query, queryType, spend, onProgress }) {
     maxSteps,
     maxSpendUSD: maxSpend,
     spendUSD: spend.cost,
-    stopReason: stop ? stop.reason : "completed",
+    stopReason: stop ? stop.reason : STOP_REASONS.COMPLETED,
     stoppedEarly: Boolean(stop),
-    note: stop ? stop.note : null,
+    note: [stop && stop.note, matchingSkipped && "Offer matching was skipped because a spend limit was reached; some Offers may be missing."].filter(Boolean).join(" ") || null,
     budgetPeriod: stop && stop.period ? stop.period : null,
     thinEvidence,
+    // Offers of some Products were not matched with the AI because a spend limit was reached
+    matchingSkipped,
     failures,
     verification,
   };
@@ -290,9 +301,34 @@ async function runSearchAgent({ query, queryType, spend, onProgress }) {
   };
 }
 
+const squash = (text) => String(text || "").replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Deterministic fallback when the model cannot check the report (spend cap, outage): a pro or con
+ * ships only if it cites a gathered source URL, a quote only if its text appears verbatim in a
+ * gathered source. Everything else is removed (in place).
+ * @returns {number} how many claims were removed
+ */
+function keepOnlyEvidenced(analysis, sources) {
+  const urls = new Set(sources.map((s) => s.url));
+  const corpus = sources.map((s) => squash(`${s.title} ${s.text}`));
+  const cited = (c) => (c.sources || []).some((u) => urls.has(u));
+  const verbatim = (q) => {
+    const text = squash(q.text);
+    return text.length > 0 && corpus.some((doc) => doc.includes(text));
+  };
+  const before = analysis.pros.length + analysis.cons.length + analysis.quotes.length;
+  analysis.pros = analysis.pros.filter(cited);
+  analysis.cons = analysis.cons.filter(cited);
+  analysis.quotes = analysis.quotes.filter(verbatim);
+  return before - (analysis.pros.length + analysis.cons.length + analysis.quotes.length);
+}
+
 /**
  * Check each pro, con and quote against the gathered evidence; unsupported claims are removed
- * from the report (in place). A verification outage keeps the report and is noted as a failure.
+ * from the report (in place). When the model check does not happen (per-search cap reached,
+ * daily/monthly budget used up, or an outage) the report is marked `unverified` and only claims
+ * the deterministic check can tie to the gathered evidence ship (see keepOnlyEvidenced).
  */
 async function verifyReport(analysis, sources, { spend, maxSpend, failures, emit }) {
   const claims = [
@@ -303,21 +339,27 @@ async function verifyReport(analysis, sources, { spend, maxSpend, failures, emit
   let result;
   if (claims.length === 0) {
     result = { status: "checked", checked: 0, dropped: 0 };
-  } else if (spend.cost >= maxSpend) {
-    result = { status: "skipped", reason: "spend_cap", checked: 0, dropped: 0 };
   } else {
-    try {
-      const out = await openaiProvider.verifyClaims(claims, sources);
-      spend.add(out.usage);
-      const unsupported = new Set(out.verdicts.filter((v) => !v.supported).map((v) => v.id));
-      const keep = (kind) => (_, i) => !unsupported.has(`${kind}:${i}`);
-      analysis.pros = analysis.pros.filter(keep("pro"));
-      analysis.cons = analysis.cons.filter(keep("con"));
-      analysis.quotes = analysis.quotes.filter(keep("quote"));
-      result = { status: "checked", checked: claims.length, dropped: unsupported.size };
-    } catch (error) {
-      failures.push({ tool: "verify_claims", error: error.message });
-      result = { status: "failed", checked: 0, dropped: 0 };
+    let skipReason = null;
+    if (spend.cost >= maxSpend) skipReason = "spend_cap";
+    else if (!(await costMonitorService.authorizeRequest(spend.cost)).authorized) skipReason = "budget_exhausted";
+
+    if (skipReason) {
+      result = { status: "skipped", reason: skipReason, unverified: true, checked: 0, dropped: keepOnlyEvidenced(analysis, sources) };
+    } else {
+      try {
+        // Usage is recorded by the hook even when the reply turns out unusable
+        const verdicts = await openaiProvider.verifyClaims(claims, sources, { onUsage: (usage) => spend.add(usage) });
+        const unsupported = new Set(verdicts.filter((v) => !v.supported).map((v) => v.id));
+        const keep = (kind) => (_, i) => !unsupported.has(`${kind}:${i}`);
+        analysis.pros = analysis.pros.filter(keep("pro"));
+        analysis.cons = analysis.cons.filter(keep("con"));
+        analysis.quotes = analysis.quotes.filter(keep("quote"));
+        result = { status: "checked", checked: claims.length, dropped: unsupported.size };
+      } catch (error) {
+        failures.push({ tool: "verify_claims", error: error.message });
+        result = { status: "failed", unverified: true, checked: 0, dropped: keepOnlyEvidenced(analysis, sources) };
+      }
     }
   }
   emit({ type: "verification", status: result.status, checked: result.checked, dropped: result.dropped });

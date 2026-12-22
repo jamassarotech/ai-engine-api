@@ -161,7 +161,7 @@ async function executeSearch(rawQuery, options = {}) {
  * @param {string} normalizedQuery - Normalized query
  * @param {string} slug - URL slug
  * @param {string} queryType - Query type
- * @param {Object} analysisResult - Analysis result from analysis service
+ * @param {Object} analysisResult - Result of the search agent
  * @param {string} [userId] - User ID from frontend localStorage
  * @returns {Promise<Object>} Stored result IDs
  */

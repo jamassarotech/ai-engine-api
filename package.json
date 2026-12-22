@@ -9,8 +9,6 @@
     "migrate": "node scripts/migrate.js",
     "test": "jest",
     "test:providers": "node tests/test-providers.js",
-    "test:openai": "node tests/test-openai.js",
-    "test:pipeline": "node tests/test-full-pipeline.js",
     "test:services": "node tests/test-services.js",
     "test:api": "node tests/test-api.js"
   },

@@ -56,6 +56,18 @@ describe("Tech portals and Brand on the Radar", () => {
     expect(known).not.toContain("sony"); // Sony is not a known Tech Brand
   });
 
+  test("a known Brand the model proposes is ignored when the item never names it", async () => {
+    outside.openai.writeRadarEntry.use(async (item) => ({
+      summary: item.text.split(/(?<=\.)\s/)[0],
+      quote: null,
+      sourceUrl: item.url,
+      brand: "dell", // known to the Category, but the prototype tablet item does not mention Dell
+    }));
+    await ingest();
+    const { entries } = (await list("?category=tech")).body;
+    expect(bySource(entries, "prototype-tablet").brand).toBeNull();
+  });
+
   test("a Brand the model proposes that is not known to the Category is ignored", async () => {
     outside.openai.writeRadarEntry.use(async (item) => ({
       summary: item.text.split(/(?<=\.)\s/)[0],

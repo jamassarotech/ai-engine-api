@@ -94,16 +94,16 @@ const aiAnalysisSchema = z.object({
     .describe("Confidence level based on source quality and consensus"),
 });
 
-// Product matching: the agent's verdict on each candidate listing
-const listingMatchSchema = z.object({
+// Product matching: the agent's verdict on each candidate Offer
+const offerMatchSchema = z.object({
   matches: z.array(
     z.object({
-      index: z.number().int().describe("Index of the listing in the candidate list"),
+      index: z.number().int().describe("Index of the Offer in the candidate list"),
       confidence: z
         .number()
         .min(0)
         .max(1)
-        .describe("Confidence from 0 to 1 that the listing is exactly the same Product"),
+        .describe("Confidence from 0 to 1 that the Offer is exactly the same Product"),
     }),
   ),
 });
@@ -137,6 +137,6 @@ module.exports = {
   summarySchema,
   recommendationSchema,
   aiAnalysisSchema,
-  listingMatchSchema,
+  offerMatchSchema,
   claimVerdictSchema,
 };

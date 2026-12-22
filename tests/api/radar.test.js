@@ -120,7 +120,7 @@ describe("Tech Radar ingestion and listing", () => {
       return [{ title: "RTINGS item", url: "https://www.rtings.com/tv/x", publishedAt: "2026-12-17T10:00:00.000Z", text: "Body text." }];
     });
     const run = await ingest();
-    expect(run.body).toMatchObject({ published: 1, failedPortals: 1 });
+    expect(run.body).toMatchObject({ published: 1, failedSources: 1 });
   });
 
   test("adding a portal to the approved list needs no code change", async () => {
@@ -251,8 +251,9 @@ describe("Radar: the same story from different portals is one entry", () => {
     const entries = (await list()).body.entries;
     expect(entries).toHaveLength(1);
     expect(entries[0].sources).toEqual([
-      { portal: "Samsung Newsroom", url: "https://news.samsung.com/us/neo-qled-2027" },
-      { portal: "RTINGS", url: "https://www.rtings.com/tv/news/samsung-2027-neo-qled" },
+      { portal: "Samsung Newsroom", url: "https://news.samsung.com/us/neo-qled-2027", modelConfirmed: false },
+      // a merged source records that the model confirmed it, not only the title overlap
+      { portal: "RTINGS", url: "https://www.rtings.com/tv/news/samsung-2027-neo-qled", modelConfirmed: true },
     ]);
     // the single-source fields keep working: the first source stays the primary one
     expect(entries[0]).toMatchObject({ sourcePortal: "Samsung Newsroom", sourceUrl: samsungItem.url });
@@ -327,5 +328,53 @@ describe("feed parsing", () => {
     );
     const atom = normalizeFeed(fs.readFileSync(path.join(__dirname, "../fixtures/radar-feed-rtings.atom"), "utf8"));
     expect(atom[0]).toMatchObject({ url: "https://www.rtings.com/tv/news/first-144hz-mini-led", publishedAt: "2026-12-17T10:00:00.000Z" });
+  });
+});
+
+describe("Radar: guardrails on where an item may come from", () => {
+  test("an item on another approved Source's domain, served by this feed, is rejected", async () => {
+    outside.feed.fetchFeed.use(async (url) => (url.includes("samsung")
+      ? [{ title: "Looks like RTINGS", url: "https://www.rtings.com/tv/news/fake", publishedAt: "2026-12-17T10:00:00.000Z", text: "Body text." }]
+      : []));
+    const run = await ingest();
+    expect(run.body).toMatchObject({ published: 0, rejected: 1 });
+    expect(outside.openai.writeRadarEntry.calls).toHaveLength(0);
+  });
+
+  test("a story from a feed cannot be merged into an entry by an item outside that feed's domain", async () => {
+    const samsungItem = { title: "Samsung unveils the 2027 Neo QLED lineup", url: "https://news.samsung.com/us/neo-qled-2027", publishedAt: "2026-12-14T09:00:00.000Z", text: "Samsung today announced its 2027 Neo QLED TVs." };
+    const spoof = { title: "Samsung unveils 2027 Neo QLED TV lineup", url: "https://evil.example.net/neo-qled", publishedAt: "2026-12-15T10:00:00.000Z", text: "Samsung has announced it." };
+    outside.feed.fetchFeed.use(async (url) => (url.includes("samsung") ? [samsungItem] : [spoof]));
+    const run = await ingest();
+    expect(run.body).toMatchObject({ published: 1, merged: 0, rejected: 1 });
+    expect((await list()).body.entries[0].sources).toHaveLength(1);
+  });
+});
+
+describe("Radar: AI spend", () => {
+  const logs = async () => {
+    const res = await request(app).get("/api/stats/logs").set(AUTH);
+    const rows = res.body.data || res.body;
+    return Array.isArray(rows) ? rows : rows.logs || [];
+  };
+
+  test("the AI spend of an ingestion run is recorded in the search log as radar:ingest", async () => {
+    const run = await ingest();
+    // 3 published entries x (write + verify) calls of 0.0004
+    expect(run.body.aiCostUSD).toBeCloseTo(0.0024, 6);
+    const row = (await logs()).find((r) => r.query === "radar:ingest");
+    expect(Number(row.ai_cost)).toBeCloseTo(0.0024, 6);
+  });
+
+  test("the run stops when the daily budget is used up, and says so", async () => {
+    const original = config.dailyBudgetUSD;
+    config.dailyBudgetUSD = 0.0005; // room for one item (0.0008 spent), not for a second
+    try {
+      const run = await ingest();
+      expect(run.body).toMatchObject({ budgetExhausted: true, published: 1, status: "partial" });
+      expect(run.body.considered).toBeLessThan(5);
+    } finally {
+      config.dailyBudgetUSD = original;
+    }
   });
 });

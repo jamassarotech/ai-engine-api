@@ -4,7 +4,7 @@ const { zodResponseFormat } = require("openai/helpers/zod");
 const config = require("../config");
 const logger = require("../utils/logger");
 const { AIError } = require("../utils/errors");
-const { aiAnalysisSchema, listingMatchSchema, claimVerdictSchema } = require("../utils/schemas");
+const { aiAnalysisSchema, offerMatchSchema, claimVerdictSchema } = require("../utils/schemas");
 
 /**
  * OpenAI Provider
@@ -28,181 +28,6 @@ function getClient() {
 }
 
 /**
- * Generate structured buying analysis from sources
- * @param {string} query - Original search query
- * @param {Array} sources - Array of normalized sources (YouTube, Reddit)
- * @param {Object} options - Generation options
- * @param {string} options.model - Model to use (default: gpt-4o)
- * @param {number} options.temperature - Temperature (default: 0.3)
- * @returns {Promise<Object>} Analysis result with metadata
- */
-async function generateAnalysis(query, sources, options = {}) {
-  const { model = "gpt-4o", temperature = 0.3 } = options;
-
-  if (!sources || sources.length === 0) {
-    throw new AIError("No sources provided for analysis");
-  }
-
-  try {
-    logger.info("Generating AI analysis", {
-      query,
-      sourceCount: sources.length,
-      model,
-    });
-
-    const startTime = Date.now();
-
-    // Prepare sources for AI prompt
-    const sourcesText = formatSourcesForPrompt(sources);
-
-    // Build system and user prompts
-    const systemPrompt = buildSystemPrompt();
-    const userPrompt = buildUserPrompt(query, sourcesText);
-
-    // Call OpenAI with structured output
-    const client = getClient();
-    const completion = await client.chat.completions.create({
-      model,
-      temperature,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      response_format: zodResponseFormat(aiAnalysisSchema, "buying_analysis"),
-    });
-
-    const latencyMs = Date.now() - startTime;
-
-    // Extract result
-    const message = completion.choices[0]?.message;
-    if (!message?.content) {
-      throw new AIError("No response from OpenAI");
-    }
-
-    // Parse JSON response
-    const analysis = JSON.parse(message.content);
-
-    // Validate with Zod
-    const validatedAnalysis = aiAnalysisSchema.parse(analysis);
-
-    // Calculate cost (approximate)
-    const usage = completion.usage;
-    const cost = calculateCost(
-      model,
-      usage.prompt_tokens,
-      usage.completion_tokens,
-    );
-
-    logger.info("AI analysis completed", {
-      query,
-      latencyMs,
-      tokensInput: usage.prompt_tokens,
-      tokensOutput: usage.completion_tokens,
-      cost,
-    });
-
-    return {
-      analysis: validatedAnalysis,
-      metadata: {
-        model,
-        tokens_input: usage.prompt_tokens,
-        tokens_output: usage.completion_tokens,
-        ai_cost: cost,
-        latency_ms: latencyMs,
-      },
-    };
-  } catch (error) {
-    return handleOpenAIError(error, query);
-  }
-}
-
-/**
- * Format sources for AI prompt
- * @param {Array} sources - Normalized sources
- * @returns {string} Formatted sources text
- */
-function formatSourcesForPrompt(sources) {
-  const maxContentLength = config.sourceContentMaxLength || 800;
-
-  return sources
-    .map((source, index) => {
-      const type = source.source_type.toUpperCase();
-      const date = source.published_at
-        ? new Date(source.published_at).toLocaleDateString()
-        : "Unknown date";
-
-      return `
-[${index + 1}] ${type} | ${source.title}
-Author: ${source.author || "Unknown"}
-Published: ${date}
-Score: ${source.score?.toLocaleString() || 0} ${source.source_type === "youtube" ? "views" : "upvotes"}
-URL: ${source.url}
-Content: ${source.text ? source.text.substring(0, maxContentLength) : "No content available"}
-${source.text && source.text.length > maxContentLength ? "..." : ""}
----`;
-    })
-    .join("\n");
-}
-
-/**
- * Build system prompt for AI
- * @returns {string} System prompt
- */
-function buildSystemPrompt() {
-  return `You are an expert buying research analyst. Your role is to analyze user-generated content from YouTube and Reddit to provide objective, data-driven buying advice.
-
-Your analysis should:
-- Be balanced and objective
-- Highlight both positive and negative aspects
-- Include important warnings or caveats
-- Extract notable quotes that support key points
-- Provide specific product recommendations when applicable
-- Provide a clear, actionable verdict
-- Base confidence on source quality, recency, and consensus
-
-Guidelines:
-- Focus on practical buying decision factors
-- Prioritize recent information
-- Note contradictions or disagreements in sources
-- Flag potential biases (sponsored content, fanboy posts, etc.)
-- Consider different use cases and buyer profiles
-- Be concise but thorough
-
-Response format:
-- Summary: Brief title + 1-2 sentence verdict
-- Pros: List positive aspects with source references
-- Cons: List negative aspects with source references
-- Warnings: Flag important caveats (price, compatibility, alternatives)
-- Recommendations: List 3-5 specific products with EXACT model names/numbers (e.g., "Sony WH-1000XM5", not "Sony headphones"). Only include if query is product-related. Use empty array [] for non-product queries like "how to fix" or troubleshooting questions.
-- Quotes: Extract 3-5 impactful quotes from sources
-- Confidence: High (strong consensus), Medium (mixed), Low (limited/conflicting data)
-
-IMPORTANT for Recommendations:
-- Always use SPECIFIC model names and numbers (e.g., "Sony WH-1000XM5", "LG C4 OLED 65-inch", "Apple AirPods Pro 2nd Gen")
-- Do NOT use generic names like "Sony headphones" or "budget option"
-- For each product give its brand (manufacturer), category (tvs or tech) and productType (tvs, laptops or smartphones); use null when it is none of these or unknown
-- Include 3-5 products ranked by score (0-100)
-- Base scores on source consensus, reviews, and analysis
-- Return empty array [] if query is not about buying/comparing products`;
-}
-
-/**
- * Build user prompt for specific query
- * @param {string} query - Search query
- * @param {string} sourcesText - Formatted sources
- * @returns {string} User prompt
- */
-function buildUserPrompt(query, sourcesText) {
-  return `Query: "${query}"
-
-Analyze the following sources and provide a structured buying analysis:
-
-${sourcesText}
-
-Based on these sources, generate a comprehensive buying analysis for: "${query}"`;
-}
-
-/**
  * Calculate estimated cost for OpenAI API call
  * @param {string} model - Model name
  * @param {number} inputTokens - Input tokens
@@ -222,34 +47,6 @@ function calculateCost(model, inputTokens, outputTokens) {
   const cost = inputTokens * rates.input + outputTokens * rates.output;
 
   return parseFloat(cost.toFixed(6));
-}
-
-/**
- * Test a simple completion
- * @param {string} prompt - Test prompt
- * @returns {Promise<Object>} Test result
- */
-async function testCompletion(prompt = "Say hello") {
-  try {
-    const client = getClient();
-    const completion = await client.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages: [{ role: "user", content: prompt }],
-      max_tokens: 50,
-    });
-
-    logger.info("OpenAI test completion successful");
-    return {
-      success: true,
-      response: completion.choices[0]?.message?.content,
-    };
-  } catch (error) {
-    logger.error("OpenAI test failed", { error: error.message });
-    return {
-      success: false,
-      error: error.message,
-    };
-  }
 }
 
 /**
@@ -324,42 +121,59 @@ function handleOpenAIError(error, context) {
 }
 
 /**
- * Ask the agent whether vendor listings without a model number or GTIN are the same Product.
- * @param {{name: string, modelNumber?: string}} product
- * @param {Array<{title: string, vendor: string, price: number}>} listings
- * @returns {Promise<Array<{index: number, confidence: number}>>}
+ * One structured-output chat completion, parsed with `schema`. Usage is reported to `onUsage` as
+ * soon as the API returns it, so spend is recorded even when the reply then fails to parse.
+ * @param {Object} params
+ * @param {string} params.model
+ * @param {string} params.system - System prompt
+ * @param {string} params.user - User prompt
+ * @param {Object} params.schema - zod schema of the reply
+ * @param {string} params.name - Response format name
+ * @param {string} params.context - Names the call in error logs
+ * @param {Function} [params.onUsage]
  */
-async function matchListings(product, listings, options = {}) {
-  const { model = "gpt-4o-mini" } = options;
+async function structuredCall({ model, system, user, schema, name, context, onUsage }) {
   try {
-    const list = listings
-      .map((l, i) => `[${i}] ${l.vendor} | ${l.title} | ${l.price} ${l.currency || ""}`)
-      .join("\n");
     const completion = await getClient().chat.completions.create({
       model,
       temperature: 0,
       messages: [
-        {
-          role: "system",
-          content:
-            "You match retailer listings to a specific consumer product. A listing is the same Product only if it is the same model and variant (same size, same year). Bundles, accessories and other generations are different. Give a confidence from 0 to 1 for every listing; be conservative.",
-        },
-        {
-          role: "user",
-          content: `Product: ${product.name}${product.modelNumber ? ` (model ${product.modelNumber})` : ""}\n\nListings:\n${list}`,
-        },
+        { role: "system", content: system },
+        { role: "user", content: user },
       ],
-      response_format: zodResponseFormat(listingMatchSchema, "listing_matches"),
+      response_format: zodResponseFormat(schema, name),
     });
-    if (options.onUsage && completion.usage) {
-      options.onUsage(usageOf(model, completion.usage));
-    }
+    if (onUsage && completion.usage) onUsage(usageOf(model, completion.usage));
     const content = completion.choices[0]?.message?.content;
     if (!content) throw new AIError("No response from OpenAI");
-    return listingMatchSchema.parse(JSON.parse(content)).matches;
+    return schema.parse(JSON.parse(content));
   } catch (error) {
-    return handleOpenAIError(error, product.name);
+    return handleOpenAIError(error, context);
   }
+}
+
+/**
+ * Ask the agent whether vendor Offers without a model number or GTIN are the same Product.
+ * @param {{name: string, modelNumber?: string}} product
+ * @param {Array<{title: string, vendor: string, price: number}>} offers
+ * @param {{model?: string, onUsage?: Function}} [options]
+ * @returns {Promise<Array<{index: number, confidence: number}>>}
+ */
+async function matchOffers(product, offers, options = {}) {
+  const list = offers
+    .map((o, i) => `[${i}] ${o.vendor} | ${o.title} | ${o.price} ${o.currency || ""}`)
+    .join("\n");
+  const { matches } = await structuredCall({
+    model: options.model || "gpt-4o-mini",
+    system:
+      "You match retailer offers to a specific consumer product. An offer is the same Product only if it is the same model and variant (same size, same year). Bundles, accessories and other generations are different. Give a confidence from 0 to 1 for every offer; be conservative.",
+    user: `Product: ${product.name}${product.modelNumber ? ` (model ${product.modelNumber})` : ""}\n\nOffers:\n${list}`,
+    schema: offerMatchSchema,
+    name: "offer_matches",
+    context: product.name,
+    onUsage: options.onUsage,
+  });
+  return matches;
 }
 
 /** Token and cost figures of one completion, in the shape the spend tracker records. */
@@ -417,38 +231,26 @@ async function agentStep({ messages, tools, forceFinal = false }) {
  * Check each claim of a draft report against the evidence the agent gathered.
  * @param {Array<{id: string, text: string}>} claims
  * @param {Array<{url: string, title: string, text: string}>} evidence
- * @returns {Promise<{verdicts: Array<{id: string, supported: boolean}>, usage: Object}>}
+ * @param {{onUsage?: Function}} [options] - receives the usage even when the reply is unusable
+ * @returns {Promise<Array<{id: string, supported: boolean}>>}
  */
-async function verifyClaims(claims, evidence) {
-  const model = config.agentModel || "gpt-4o";
-  try {
-    const max = config.sourceContentMaxLength || 800;
-    const evidenceText = evidence
-      .map((s, i) => `[${i + 1}] ${s.url}\n${s.title}\n${(s.text || "").slice(0, max)}`)
-      .join("\n---\n");
-    const claimsText = claims.map((c) => `${c.id}: ${c.text}`).join("\n");
-    const completion = await getClient().chat.completions.create({
-      model,
-      temperature: 0,
-      messages: [
-        {
-          role: "system",
-          content:
-            "You fact-check claims against evidence. A claim is supported only if the evidence states it or clearly implies it. Quotes must appear in the evidence. Answer for every claim id.",
-        },
-        { role: "user", content: `Evidence:\n${evidenceText}\n\nClaims:\n${claimsText}` },
-      ],
-      response_format: zodResponseFormat(claimVerdictSchema, "claim_verdicts"),
-    });
-    const content = completion.choices[0]?.message?.content;
-    if (!content) throw new AIError("No response from OpenAI");
-    return {
-      verdicts: claimVerdictSchema.parse(JSON.parse(content)).verdicts,
-      usage: usageOf(model, completion.usage),
-    };
-  } catch (error) {
-    return handleOpenAIError(error, "claim verification");
-  }
+async function verifyClaims(claims, evidence, options = {}) {
+  const max = config.sourceContentMaxLength || 800;
+  const evidenceText = evidence
+    .map((s, i) => `[${i + 1}] ${s.url}\n${s.title}\n${(s.text || "").slice(0, max)}`)
+    .join("\n---\n");
+  const claimsText = claims.map((c) => `${c.id}: ${c.text}`).join("\n");
+  const { verdicts } = await structuredCall({
+    model: config.agentModel || "gpt-4o",
+    system:
+      "You fact-check claims against evidence. A claim is supported only if the evidence states it or clearly implies it. Quotes must appear in the evidence. Answer for every claim id.",
+    user: `Evidence:\n${evidenceText}\n\nClaims:\n${claimsText}`,
+    schema: claimVerdictSchema,
+    name: "claim_verdicts",
+    context: "claim verification",
+    onUsage: options.onUsage,
+  });
+  return verdicts;
 }
 
 const radarDraftSchema = z.object({
@@ -466,34 +268,25 @@ const radarVerdictSchema = z.object({
  * Radar: write a summary (and an optional verbatim quote) for one feed item.
  * The caller enforces the ADR 0002 guardrails on the result; this never publishes anything.
  * @param {{title: string, url: string, text: string}} item
- * @param {{name: string}} portal
- * @returns {Promise<{summary: string, quote: string|null, sourceUrl: string}>}
+ * @param {{name: string}} source - the Radar Source that served the item
+ * @param {{model?: string, brands?: Array, onUsage?: Function}} [options]
+ * @returns {Promise<{summary: string, quote: string|null, sourceUrl: string, brand: string|null}>}
  */
-async function writeRadarEntry(item, portal, options = {}) {
-  const { model = "gpt-4o-mini", brands = [] } = options;
+async function writeRadarEntry(item, source, options = {}) {
+  const { model = "gpt-4o-mini", brands = [], onUsage } = options;
   const brandLine = brands.length
     ? ` If the item is about exactly one of these Brands, give its slug in "brand", otherwise null: ${brands.map((b) => `${b.slug} (${b.name})`).join(", ")}.`
     : ' Set "brand" to null.';
-  try {
-    const completion = await getClient().chat.completions.create({
-      model,
-      temperature: 0,
-      messages: [
-        {
-          role: "system",
-          content:
-            "You write entries for a tech radar. Restate the source item in two or three neutral sentences. Add no claim, number, date or opinion that is not in the source item. If you quote, copy one sentence exactly, character for character, or give null. Cite the item's own URL." + brandLine,
-        },
-        { role: "user", content: `Portal: ${portal.name}\nURL: ${item.url}\nTitle: ${item.title}\n\n${item.text}` },
-      ],
-      response_format: zodResponseFormat(radarDraftSchema, "radar_entry"),
-    });
-    const content = completion.choices[0]?.message?.content;
-    if (!content) throw new AIError("No response from OpenAI");
-    return radarDraftSchema.parse(JSON.parse(content));
-  } catch (error) {
-    return handleOpenAIError(error, item.title);
-  }
+  return structuredCall({
+    model,
+    system:
+      "You write entries for a tech radar. Restate the source item in two or three neutral sentences. Add no claim, number, date or opinion that is not in the source item. If you quote, copy one sentence exactly, character for character, or give null. Cite the item's own URL." + brandLine,
+    user: `Source: ${source.name}\nURL: ${item.url}\nTitle: ${item.title}\n\n${item.text}`,
+    schema: radarDraftSchema,
+    name: "radar_entry",
+    context: item.title,
+    onUsage,
+  });
 }
 
 /**
@@ -501,27 +294,16 @@ async function writeRadarEntry(item, portal, options = {}) {
  * @returns {Promise<{addsClaims: boolean, unsupported: string[]}>}
  */
 async function verifyRadarSummary(summary, item, options = {}) {
-  const { model = "gpt-4o-mini" } = options;
-  try {
-    const completion = await getClient().chat.completions.create({
-      model,
-      temperature: 0,
-      messages: [
-        {
-          role: "system",
-          content:
-            "You fact-check a summary against its source item. Flag the summary if it states anything (fact, figure, date, name, causal claim) that the source item does not support.",
-        },
-        { role: "user", content: `Source item:\n${item.title}\n${item.text}\n\nSummary:\n${summary}` },
-      ],
-      response_format: zodResponseFormat(radarVerdictSchema, "radar_verdict"),
-    });
-    const content = completion.choices[0]?.message?.content;
-    if (!content) throw new AIError("No response from OpenAI");
-    return radarVerdictSchema.parse(JSON.parse(content));
-  } catch (error) {
-    return handleOpenAIError(error, item.title);
-  }
+  return structuredCall({
+    model: options.model || "gpt-4o-mini",
+    system:
+      "You fact-check a summary against its source item. Flag the summary if it states anything (fact, figure, date, name, causal claim) that the source item does not support.",
+    user: `Source item:\n${item.title}\n${item.text}\n\nSummary:\n${summary}`,
+    schema: radarVerdictSchema,
+    name: "radar_verdict",
+    context: item.title,
+    onUsage: options.onUsage,
+  });
 }
 
 const radarDuplicateSchema = z.object({
@@ -534,30 +316,16 @@ const radarDuplicateSchema = z.object({
  * @returns {Promise<{sameStory: boolean}>}
  */
 async function confirmRadarDuplicate(item, entry, options = {}) {
-  const { model = "gpt-4o-mini" } = options;
-  try {
-    const completion = await getClient().chat.completions.create({
-      model,
-      temperature: 0,
-      messages: [
-        {
-          role: "system",
-          content:
-            "You decide whether two news items from different portals report the same story (the same event or announcement). Different stories about the same product or brand are not the same story.",
-        },
-        {
-          role: "user",
-          content: `Item A (new):\n${item.title}\n${item.text}\n\nItem B (published):\n${entry.title}\n${entry.summary}`,
-        },
-      ],
-      response_format: zodResponseFormat(radarDuplicateSchema, "radar_duplicate"),
-    });
-    const content = completion.choices[0]?.message?.content;
-    if (!content) throw new AIError("No response from OpenAI");
-    return radarDuplicateSchema.parse(JSON.parse(content));
-  } catch (error) {
-    return handleOpenAIError(error, item.title);
-  }
+  return structuredCall({
+    model: options.model || "gpt-4o-mini",
+    system:
+      "You decide whether two news items from different sources report the same story (the same event or announcement). Different stories about the same product or brand are not the same story.",
+    user: `Item A (new):\n${item.title}\n${item.text}\n\nItem B (published):\n${entry.title}\n${entry.summary}`,
+    schema: radarDuplicateSchema,
+    name: "radar_duplicate",
+    context: item.title,
+    onUsage: options.onUsage,
+  });
 }
 
 module.exports = {
@@ -566,7 +334,5 @@ module.exports = {
   verifyRadarSummary,
   agentStep,
   verifyClaims,
-  generateAnalysis,
-  matchListings,
-  testCompletion,
+  matchOffers,
 };
