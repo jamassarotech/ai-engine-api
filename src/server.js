@@ -3,6 +3,7 @@ const config = require('./config');
 const logger = require('./utils/logger');
 const { testConnection, closePool } = require('./db/connection');
 const productService = require('./services/product.service');
+const radarService = require('./services/radar.service');
 
 /**
  * Server Entry Point
@@ -10,6 +11,7 @@ const productService = require('./services/product.service');
 
 let server = null;
 let refreshTimer = null;
+let radarTimer = null;
 
 /**
  * In-process scheduler for the Offer refresh (single Railway instance). 0 disables it;
@@ -35,6 +37,29 @@ function startOfferRefreshTimer() {
 }
 
 /**
+ * In-process scheduler for Radar ingestion; 0 disables it. The same job can be triggered
+ * with POST /api/admin/ingest-radar.
+ */
+function startRadarIngestTimer() {
+  const minutes = config.radarIngestIntervalMinutes;
+  if (!(minutes > 0)) return;
+  let running = false;
+  radarTimer = setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      await radarService.ingestAll();
+    } catch (error) {
+      logger.error('Scheduled radar ingestion failed', { error: error.message });
+    } finally {
+      running = false;
+    }
+  }, minutes * 60 * 1000);
+  radarTimer.unref();
+  logger.info(`Radar ingestion scheduled every ${minutes} minutes`);
+}
+
+/**
  * Start the server
  */
 async function startServer() {
@@ -57,6 +82,7 @@ async function startServer() {
     });
 
     startOfferRefreshTimer();
+    startRadarIngestTimer();
 
     // Handle server errors
     server.on('error', (error) => {
@@ -79,6 +105,7 @@ async function startServer() {
  */
 async function shutdown(signal) {
   if (refreshTimer) clearInterval(refreshTimer);
+  if (radarTimer) clearInterval(radarTimer);
   logger.info(`${signal} received, starting graceful shutdown`);
 
   if (server) {

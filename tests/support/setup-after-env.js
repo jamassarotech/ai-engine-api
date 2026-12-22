@@ -7,6 +7,7 @@ jest.mock("../../src/providers/reddit.provider", () => require("./outside-servic
 jest.mock("../../src/providers/openai.provider", () => require("./outside-services").providerModule("openai"));
 jest.mock("../../src/providers/email.provider", () => require("./outside-services").providerModule("email"));
 jest.mock("../../src/providers/shopping.provider", () => require("./outside-services").providerModule("shopping"));
+jest.mock("../../src/providers/feed.provider", () => require("./outside-services").providerModule("feed"));
 
 const clock = require("../../src/utils/clock");
 

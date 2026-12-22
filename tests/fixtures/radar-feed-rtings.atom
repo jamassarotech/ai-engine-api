@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>RTINGS news</title>
+  <entry>
+    <title>We tested the first 144Hz mini-LED gaming TV</title>
+    <link rel="alternate" href="https://www.rtings.com/tv/news/first-144hz-mini-led"/>
+    <published>2026-12-17T10:00:00Z</published>
+    <summary>Our testing found the TV reaches 1,200 nits of peak brightness in HDR.</summary>
+  </entry>
+</feed>

@@ -1,0 +1,9 @@
+{
+  "_comment": "Approved Radar portals (ADR 0002). Only these feeds are read, and only their domains may be cited. Add a portal by adding an object here; no code change. Fields: name, feedUrl (RSS/Atom), category (Category slug), optional domains (hosts that may be cited; defaults to the feed host), optional brand (Brand slug). Override the file path with RADAR_PORTALS_FILE. Feed URLs are examples: verify them before relying on them.",
+  "portals": [
+    { "name": "Samsung Newsroom", "feedUrl": "https://news.samsung.com/us/feed/", "category": "tvs", "brand": "samsung", "domains": ["news.samsung.com"] },
+    { "name": "RTINGS", "feedUrl": "https://www.rtings.com/rss/tv/news.xml", "category": "tvs", "domains": ["rtings.com"] },
+    { "name": "The Verge (TV)", "feedUrl": "https://www.theverge.com/rss/tv/index.xml", "category": "tvs", "domains": ["theverge.com"] },
+    { "name": "Engadget", "feedUrl": "https://www.engadget.com/rss.xml", "category": "tvs", "domains": ["engadget.com"] }
+  ]
+}

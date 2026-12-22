@@ -21,3 +21,6 @@ process.env.STATS_API_KEY = "test-stats-key";
 process.env.AFFILIATE_VENDORS = "Best Buy:0.04,Crutchfield:0.02";
 
 process.env.SITE_URL = "https://deal-advisor.example.app";
+
+// Approved Radar portals used by tests/api/radar.test.js (feed fixtures only, never live)
+process.env.RADAR_PORTALS_FILE = require("path").join(__dirname, "../fixtures/radar-portals.json");

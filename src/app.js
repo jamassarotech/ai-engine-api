@@ -14,6 +14,8 @@ const productRoutes = require("./routes/product.routes");
 const savedRoutes = require("./routes/saved.routes");
 const categoryRoutes = require("./routes/category.routes");
 const trackingRoutes = require("./routes/tracking.routes");
+const radarRoutes = require("./routes/radar.routes");
+const radarController = require("./controllers/radar.controller");
 const productController = require("./controllers/product.controller");
 
 /**
@@ -54,8 +56,10 @@ app.use("/api/saved", savedRoutes);
 app.use("/api", categoryRoutes);
 app.use("/api", trackingRoutes);
 app.use("/api", countsRoutes);
+app.use("/api", radarRoutes);
 app.use("/api/stats", requireStatsKey, statsRoutes);
 app.post("/api/admin/refresh-offers", requireStatsKey, productController.refreshOffers);
+app.post("/api/admin/ingest-radar", requireStatsKey, radarController.ingest);
 
 // Root endpoint
 app.get("/", (req, res) => {
@@ -85,6 +89,8 @@ app.get("/", (req, res) => {
       counts: "GET /api/counts",
       priceHistory: "GET /api/products/:slug/price-history",
       refreshOffers: "POST /api/admin/refresh-offers",
+      radar: "GET /api/radar",
+      ingestRadar: "POST /api/admin/ingest-radar",
       stats: {
         cost: "GET /api/stats/cost",
         budget: "GET /api/stats/budget",

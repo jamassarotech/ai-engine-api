@@ -13,6 +13,7 @@ const registry = {
   openai: require("./fakes/openai"),
   email: require("./fakes/email"),
   shopping: require("./fakes/shopping"),
+  feed: require("./fakes/feed"),
 };
 
 function resetAll() {
