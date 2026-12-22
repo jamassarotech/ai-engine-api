@@ -13,11 +13,11 @@ function recommend(...recs) {
 }
 
 describe("Categories", () => {
-  test("lists TVs and Tech, with their product types and leading Brands", async () => {
+  test("lists the Categories, with their product types and leading Brands", async () => {
     const res = await request(app).get("/api/categories");
 
     expect(res.status).toBe(200);
-    expect(res.body.map((c) => c.slug)).toEqual(["tvs", "tech"]);
+    expect(res.body.map((c) => c.slug)).toEqual(["tvs", "tech", "video-games"]);
     const [tvs, tech] = res.body;
     expect(tech.name).toBe("Tech");
     expect(tech.productTypes.map((t) => t.slug)).toEqual(["laptops", "smartphones"]);
@@ -129,7 +129,7 @@ describe("Categories", () => {
     await pool.query(sql);
 
     const res = await request(app).get("/api/categories");
-    expect(res.body).toHaveLength(2);
+    expect(res.body).toHaveLength(3);
     expect(res.body[1].productTypes).toHaveLength(2);
   });
 });

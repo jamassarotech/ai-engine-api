@@ -10,14 +10,6 @@
       ]
     },
     {
-      "name": "RTINGS",
-      "feedUrl": "https://www.rtings.com/rss/tv/news.xml",
-      "category": "tvs",
-      "domains": [
-        "rtings.com"
-      ]
-    },
-    {
       "name": "The Verge (TV)",
       "feedUrl": "https://www.theverge.com/rss/tv/index.xml",
       "category": "tvs",
@@ -51,19 +43,29 @@
       ]
     },
     {
-      "name": "Engadget (Mobile)",
-      "feedUrl": "https://www.engadget.com/mobile/rss.xml",
-      "category": "tech",
+      "name": "The Verge (Games)",
+      "feedUrl": "https://www.theverge.com/rss/games/index.xml",
+      "category": "video-games",
       "domains": [
-        "engadget.com"
+        "theverge.com"
       ]
     },
     {
-      "name": "RTINGS (Laptops)",
-      "feedUrl": "https://www.rtings.com/rss/laptop/news.xml",
-      "category": "tech",
+      "name": "PlayStation Blog",
+      "feedUrl": "https://blog.playstation.com/feed/",
+      "category": "video-games",
+      "brand": "sony",
       "domains": [
-        "rtings.com"
+        "playstation.com"
+      ]
+    },
+    {
+      "name": "Xbox Wire",
+      "feedUrl": "https://news.xbox.com/en-us/feed/",
+      "category": "video-games",
+      "brand": "microsoft",
+      "domains": [
+        "xbox.com"
       ]
     }
   ]
