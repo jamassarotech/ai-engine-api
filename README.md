@@ -152,6 +152,7 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 - Serving a Product page or a Research Report marks its Products as viewed. Only Products viewed within `OFFER_REFRESH_VIEW_WINDOW_HOURS` (default 168) are refreshed; each refresh appends a price-history point per Offer.
 - The refresh runs from an in-process timer every `OFFER_REFRESH_INTERVAL_MINUTES` (default 60, `0` disables; suits a single Railway instance) and on demand with `POST /api/admin/refresh-offers` and `Authorization: Bearer <STATS_API_KEY>` (returns `{considered, refreshed, failed, budgetExhausted, aiCostUSD, status}`), e.g. from a Railway cron service if you scale out.
 - The refresh's AI spend (Offer matching) is written to `search_logs` as `offers:refresh`, so the daily and monthly budgets see it, and matching stops once a budget is used up (`budgetExhausted`; Offers that need the AI stay undecided). Every run is also recorded in `job_runs` (see "Admin area").
+- `GET /api/products/:slug` also returns `images: [{url, alt}]` and `specs: [{label, value}]` (empty lists when none), learned from the matched Offers' aggregator data (thumbnail, "Label: value" extensions) and refreshed with the Offers; an empty result never overwrites stored data. Migration `160_product_images_specs.sql`. No new env vars.
 - `GET /api/products/:slug/price-history` returns `{slug, name, points: [{vendor, price, currency, availability, checkedAt}]}`, oldest first.
 - Time is read through `src/utils/clock.js`; tests set it with `clock.setNow(...)` (reset before each test).
 

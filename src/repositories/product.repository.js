@@ -213,6 +213,26 @@ async function setIdentifiers(productId, { modelNumber, gtin }) {
 }
 
 /**
+ * Store the images and specifications learned for a Product. An empty list never replaces stored data.
+ * @param {number} productId
+ * @param {{images: string[], specs: Array<{label, value}>}} media
+ */
+async function setMedia(productId, { images, specs }) {
+  try {
+    await pool.query(
+      `UPDATE products SET
+         images_json = CASE WHEN $2::jsonb = '[]'::jsonb THEN images_json ELSE $2::jsonb END,
+         specs_json = CASE WHEN $3::jsonb = '[]'::jsonb THEN specs_json ELSE $3::jsonb END
+       WHERE id = $1`,
+      [productId, JSON.stringify(images), JSON.stringify(specs)],
+    );
+  } catch (error) {
+    logger.error("Failed to set product media", { error: error.message, productId });
+    throw new DatabaseError("Failed to set product media", error);
+  }
+}
+
+/**
  * Replace a Product's uncertain matches with the ones from the latest check
  * @param {number} productId
  * @param {Array<{vendor, title, url, price, currency, confidence, reason}>} matches
@@ -267,6 +287,7 @@ module.exports = {
   findPriceHistory,
   findReportEvidence,
   setIdentifiers,
+  setMedia,
   replaceUncertainMatches,
   findUncertainMatches,
 };
