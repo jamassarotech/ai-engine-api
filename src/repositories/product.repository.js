@@ -14,17 +14,21 @@ const OFFERS_ORDER = `o.price ASC,
 
 /**
  * Find or create a Product by its normalized model name
- * @param {{name: string, normalizedName: string, slug: string}} data
+ * @param {{name: string, normalizedName: string, slug: string, categoryId?: ?number, brandId?: ?number, productTypeId?: ?number}} data
  * @returns {Promise<Object>} Product row
  */
-async function upsert({ name, normalizedName, slug }) {
+async function upsert({ name, normalizedName, slug, categoryId = null, brandId = null, productTypeId = null }) {
   try {
     const result = await pool.query(
-      `INSERT INTO products (name, normalized_name, slug)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (normalized_name) DO UPDATE SET updated_at = NOW()
+      `INSERT INTO products (name, normalized_name, slug, category_id, brand_id, product_type_id)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (normalized_name) DO UPDATE SET
+         updated_at = NOW(),
+         category_id = COALESCE(EXCLUDED.category_id, products.category_id),
+         brand_id = COALESCE(EXCLUDED.brand_id, products.brand_id),
+         product_type_id = COALESCE(EXCLUDED.product_type_id, products.product_type_id)
        RETURNING *`,
-      [name, normalizedName, slug],
+      [name, normalizedName, slug, categoryId, brandId, productTypeId],
     );
     return result.rows[0];
   } catch (error) {
@@ -35,7 +39,18 @@ async function upsert({ name, normalizedName, slug }) {
 
 async function findBySlug(slug) {
   try {
-    const result = await pool.query("SELECT * FROM products WHERE slug = $1", [slug]);
+    const result = await pool.query(
+      `SELECT p.*,
+              b.slug AS brand_slug, b.name AS brand_name,
+              c.slug AS category_slug, c.name AS category_name,
+              t.slug AS type_slug, t.name AS type_name
+       FROM products p
+       LEFT JOIN brands b ON b.id = p.brand_id
+       LEFT JOIN categories c ON c.id = p.category_id
+       LEFT JOIN product_types t ON t.id = p.product_type_id
+       WHERE p.slug = $1`,
+      [slug],
+    );
     return result.rows[0] || null;
   } catch (error) {
     logger.error("Failed to find product", { error: error.message, slug });
