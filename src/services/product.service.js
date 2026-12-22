@@ -1,4 +1,5 @@
 const productRepository = require("../repositories/product.repository");
+const productViewsRepository = require("../repositories/product-views.repository");
 const config = require("../config");
 const openaiProvider = require("../providers/openai.provider");
 const shoppingProvider = require("../providers/shopping.provider");
@@ -57,6 +58,7 @@ async function resolveProduct(pick, queryText) {
  */
 async function formatProduct(product, extra = {}, evidence) {
   await productRepository.markViewed(product.id, clock.now());
+  await productViewsRepository.recordView(product.id, clock.now());
   const offers = await productRepository.findOffers(product.id);
   const history = await productRepository.findPriceHistory(product.id);
   const reportEvidence =
