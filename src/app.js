@@ -72,6 +72,7 @@ app.get("/", (req, res) => {
     endpoints: {
       health: "GET /health",
       search: "POST /api/search",
+      searchStream: "POST /api/search/stream",
       searchBySlug: "GET /api/search/:slug",
       auth: {
         requestLink: "POST /api/auth/magic-link",
