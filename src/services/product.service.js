@@ -10,6 +10,7 @@ const { createSpendTracker } = require("../utils/spend-tracker");
 const { JOBS } = require("../utils/constants");
 const dealScoreService = require("./deal-score.service");
 const classificationService = require("./classification.service");
+const relatedService = require("./related.service");
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
 const logger = require("../utils/logger");
@@ -329,6 +330,7 @@ async function getProductBySlug(slug) {
     brand: product.brand_slug ? { slug: product.brand_slug, name: product.brand_name } : null,
     category: product.category_slug ? { slug: product.category_slug, name: product.category_name } : null,
     productType: product.type_slug ? { slug: product.type_slug, name: product.type_name } : null,
+    related: await relatedService.getRelated(product),
   };
   return formatProduct(product, extra);
 }
