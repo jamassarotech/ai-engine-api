@@ -40,9 +40,18 @@ function isWebUrl(value) {
   }
 }
 
+/** Specifications arrive as "Label: value" extensions; other extensions (delivery notes) are not specs. */
+function parseSpecs(extensions) {
+  if (!Array.isArray(extensions)) return [];
+  return extensions
+    .map((text) => /^([^:]{1,40}):\s*(.{1,120})$/.exec(String(text).trim()))
+    .filter(Boolean)
+    .map((m) => ({ label: m[1].trim(), value: m[2].trim() }));
+}
+
 /**
  * @param {Object} response - SerpApi response ({ shopping_results: [...] })
- * @returns {Array<{title, vendor, price, currency, availability, url, modelNumber, gtin}>}
+ * @returns {Array<{title, vendor, price, currency, availability, url, modelNumber, gtin, image, specs}>}
  */
 function normalizeShoppingResults(response) {
   const results = (response && response.shopping_results) || [];
@@ -56,6 +65,8 @@ function normalizeShoppingResults(response) {
       url: item.link || item.product_link,
       modelNumber: cleanIdentifier(item.model_number),
       gtin: cleanIdentifier(item.gtin),
+      image: isWebUrl(item.thumbnail) ? item.thumbnail : null,
+      specs: parseSpecs(item.extensions),
     }))
     .filter((offer) => offer.title && offer.vendor && offer.price !== null && isWebUrl(offer.url));
 }
