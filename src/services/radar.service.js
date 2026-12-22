@@ -322,4 +322,4 @@ function parseLimit(raw) {
   return Math.min(n, 100);
 }
 
-module.exports = { ingestAll, listEntries, reportEntry, listReported, restoreEntry, titleOverlap, parseLimit, loadSources, isVerbatim };
+module.exports = { relatedProductsFor, ingestAll, listEntries, reportEntry, listReported, restoreEntry, titleOverlap, parseLimit, loadSources, isVerbatim };

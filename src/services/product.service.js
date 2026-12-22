@@ -11,6 +11,7 @@ const { createSpendTracker } = require("../utils/spend-tracker");
 const { JOBS } = require("../utils/constants");
 const dealScoreService = require("./deal-score.service");
 const classificationService = require("./classification.service");
+const relatedService = require("./related.service");
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
 const { collectImages, collectSpecs } = require("./product-media");
@@ -341,6 +342,7 @@ async function getProductBySlug(slug) {
     })),
     specs: product.specs_json || [],
     productType: product.type_slug ? { slug: product.type_slug, name: product.type_name } : null,
+    related: await relatedService.getRelated(product),
   };
   return formatProduct(product, extra);
 }
