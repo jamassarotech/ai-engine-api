@@ -44,7 +44,6 @@ app.get("/health", (req, res) => {
 // API routes
 app.use("/api/auth", authRoutes);
 app.use("/api", loadSession, searchRoutes);
-app.use("/api", searchRoutes);
 app.use("/api", productRoutes);
 app.use("/api/stats", requireStatsKey, statsRoutes);
 
