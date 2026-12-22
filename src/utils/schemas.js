@@ -94,6 +94,20 @@ const aiAnalysisSchema = z.object({
     .describe("Confidence level based on source quality and consensus"),
 });
 
+// Product matching: the agent's verdict on each candidate listing
+const listingMatchSchema = z.object({
+  matches: z.array(
+    z.object({
+      index: z.number().int().describe("Index of the listing in the candidate list"),
+      confidence: z
+        .number()
+        .min(0)
+        .max(1)
+        .describe("Confidence from 0 to 1 that the listing is exactly the same Product"),
+    }),
+  ),
+});
+
 // Type exports for TypeScript-like usage in JSDoc
 /**
  * @typedef {z.infer<typeof proSchema>} Pro
@@ -113,4 +127,5 @@ module.exports = {
   summarySchema,
   recommendationSchema,
   aiAnalysisSchema,
+  listingMatchSchema,
 };

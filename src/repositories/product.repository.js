@@ -113,4 +113,75 @@ async function findOffers(productId) {
   }
 }
 
-module.exports = { upsert, findBySlug, replaceOffers, findOffers };
+/**
+ * Store the identifiers (model number, GTIN) learned for a Product
+ */
+async function setIdentifiers(productId, { modelNumber, gtin }) {
+  try {
+    const result = await pool.query(
+      `UPDATE products SET model_number = COALESCE($2, model_number), gtin = COALESCE($3, gtin),
+              updated_at = NOW()
+       WHERE id = $1 RETURNING *`,
+      [productId, modelNumber || null, gtin || null],
+    );
+    return result.rows[0];
+  } catch (error) {
+    logger.error("Failed to set product identifiers", { error: error.message, productId });
+    throw new DatabaseError("Failed to set product identifiers", error);
+  }
+}
+
+/**
+ * Replace a Product's uncertain matches with the ones from the latest check
+ * @param {number} productId
+ * @param {Array<{vendor, title, url, price, currency, confidence, reason}>} matches
+ */
+async function replaceUncertainMatches(productId, matches) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("DELETE FROM uncertain_matches WHERE product_id = $1", [productId]);
+    for (const m of matches) {
+      await client.query(
+        `INSERT INTO uncertain_matches (product_id, vendor, title, url, price, currency, confidence, reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (product_id, vendor, url) DO NOTHING`,
+        [productId, m.vendor, m.title, m.url, m.price, m.currency, m.confidence, m.reason],
+      );
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    logger.error("Failed to record uncertain matches", { error: error.message, productId });
+    throw new DatabaseError("Failed to record uncertain matches", error);
+  } finally {
+    client.release();
+  }
+}
+
+async function findUncertainMatches(limit = 100) {
+  try {
+    const result = await pool.query(
+      `SELECT p.slug AS product, u.vendor, u.title, u.url, u.price::float AS price, u.currency,
+              u.confidence::float AS confidence, u.reason, u.updated_at AS "recordedAt"
+       FROM uncertain_matches u JOIN products p ON p.id = u.product_id
+       ORDER BY u.updated_at DESC, u.id DESC
+       LIMIT $1`,
+      [limit],
+    );
+    return result.rows;
+  } catch (error) {
+    logger.error("Failed to find uncertain matches", { error: error.message });
+    throw new DatabaseError("Failed to find uncertain matches", error);
+  }
+}
+
+module.exports = {
+  upsert,
+  findBySlug,
+  replaceOffers,
+  findOffers,
+  setIdentifiers,
+  replaceUncertainMatches,
+  findUncertainMatches,
+};
