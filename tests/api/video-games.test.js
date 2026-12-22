@@ -57,6 +57,41 @@ describe("Video Games Category", () => {
     expect((await request(app).get("/api/categories/video-games")).body.products).toEqual([]);
   });
 
+  describe("classification does not overreach", () => {
+    const placed = async (name, query = "which one should I buy") => {
+      recommend({ name });
+      await search(query);
+      const all = await Promise.all(["tvs", "tech", "video-games"].map((c) => request(app).get(`/api/categories/${c}`)));
+      const found = all.flatMap((r) => r.body.products).find((p) => p.name === name);
+      const inGames = all[2].body.products.some((p) => p.name === name);
+      return { found, inGames };
+    };
+
+    test("a TP-Link Switch (network switch) is not a Nintendo or a Video Game", async () => {
+      const { found, inGames } = await placed("TP-Link 24-port Switch");
+      expect(inGames).toBe(false);
+      expect(found && found.brand).not.toBe("Nintendo");
+    });
+
+    test("an Xbox Wireless Controller is an accessory, not a console", async () => {
+      const { found } = await placed("Xbox Wireless Controller");
+      expect(found).toMatchObject({ brand: "Microsoft", productType: "Accessories" });
+    });
+
+    test("an Xbox-branded monitor is not a console", async () => {
+      const { found } = await placed("Xbox Edition Gaming Monitor");
+      expect(found && found.productType).not.toBe("Consoles");
+    });
+
+    test("Nintendo Switch 2 is still a console and Steam Deck a handheld", async () => {
+      recommend({ name: "Nintendo Switch 2" }, { name: "Steam Deck OLED" });
+      await search("best console or handheld");
+      const byName = Object.fromEntries((await request(app).get("/api/categories/video-games")).body.products.map((p) => [p.name, p]));
+      expect(byName["Nintendo Switch 2"]).toMatchObject({ brand: "Nintendo", productType: "Consoles" });
+      expect(byName["Steam Deck OLED"]).toMatchObject({ productType: "Handhelds" });
+    });
+  });
+
   test("migrations can be re-run without duplicating the Video Games seed data", async () => {
     const sql = require("fs").readFileSync(
       require("path").join(__dirname, "../../src/db/migrations/200_video_games_category.sql"), "utf8");
