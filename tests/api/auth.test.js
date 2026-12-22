@@ -69,6 +69,7 @@ describe("Magic-link sign-in", () => {
       ["a relative value", "products/x"],
       ["a control character", "/a\nb"],
       ["a too-long value", "/" + "a".repeat(600)],
+      ["an auth page", "/auth/signin"],
       ["a non-string", 42],
     ])("%s is ignored and the link has no return target", async (_name, value) => {
       const link = await linkFor(value);
