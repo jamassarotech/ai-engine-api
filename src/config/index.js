@@ -44,6 +44,15 @@ const config = {
   costAlertThreshold: parseFloat(process.env.COST_ALERT_THRESHOLD || "0.80"), // Alert at 80% of budget
   enableCostLimits: process.env.ENABLE_COST_LIMITS !== "false", // Enable by default
 
+  // Access control
+  // Comma-separated browser origins allowed to call the API (frontend dev + deployed site)
+  allowedOrigins: (process.env.ALLOWED_ORIGINS || "http://localhost:3001")
+    .split(",")
+    .map((o) => o.trim().replace(/\/+$/, ""))
+    .filter(Boolean),
+  // Bearer credential required by /api/stats/*; when empty, stats endpoints refuse everyone
+  statsApiKey: process.env.STATS_API_KEY || "",
+
   // Optional settings
   logLevel: process.env.LOG_LEVEL || "info",
 };

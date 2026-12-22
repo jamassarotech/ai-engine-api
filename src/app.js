@@ -3,6 +3,8 @@ const config = require("./config");
 const logger = require("./utils/logger");
 const requestLogger = require("./middleware/requestLogger");
 const { errorHandler, notFoundHandler } = require("./middleware/errorHandler");
+const requireStatsKey = require("./middleware/statsAuth");
+const corsMiddleware = require("./middleware/cors");
 const searchRoutes = require("./routes/search.routes");
 const statsRoutes = require("./routes/stats.routes");
 
@@ -23,22 +25,8 @@ app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 // Request logging
 app.use(requestLogger);
 
-// CORS (basic setup - adjust for production)
-app.use((req, res, next) => {
-  res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-  res.header(
-    "Access-Control-Allow-Headers",
-    "Origin, X-Requested-With, Content-Type, Accept, Authorization",
-  );
-
-  // Handle preflight
-  if (req.method === "OPTIONS") {
-    return res.sendStatus(200);
-  }
-
-  next();
-});
+// CORS: only configured origins may call the API from a browser
+app.use(corsMiddleware);
 
 // Health check endpoint
 app.get("/health", (req, res) => {
@@ -52,7 +40,7 @@ app.get("/health", (req, res) => {
 
 // API routes
 app.use("/api", searchRoutes);
-app.use("/api/stats", statsRoutes);
+app.use("/api/stats", requireStatsKey, statsRoutes);
 
 // Root endpoint
 app.get("/", (req, res) => {
