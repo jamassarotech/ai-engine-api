@@ -116,9 +116,10 @@ function isCacheValid(cachedResult, maxAgeHours = 24) {
     return false;
   }
 
-  const createdAt = new Date(cachedResult.query.created_at);
-  const now = new Date();
-  const ageHours = (now - createdAt) / (1000 * 60 * 60);
+  // The database measures the age (queries.created_at has no time zone, so parsing it here would
+  // shift the 24 hour window by the host's UTC offset).
+  const ageHours = Number(cachedResult.query.age_hours);
+  if (!Number.isFinite(ageHours)) return false;
 
   const isValid = ageHours < maxAgeHours;
 

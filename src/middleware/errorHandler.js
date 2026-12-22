@@ -3,6 +3,7 @@ const {
   AppError,
   ValidationError,
   RateLimitError,
+  BudgetExceededError,
   DatabaseError,
   CacheError,
   ProviderError,
@@ -14,16 +15,10 @@ const {
  * Global Error Handler Middleware
  * Catches all errors and returns appropriate HTTP responses
  */
-function errorHandler(err, req, res, next) {
-  // Log error
-  logger.error('Request error', {
-    error: err.message,
-    stack: err.stack,
-    path: req.path,
-    method: req.method,
-    body: req.body,
-  });
-
+/**
+ * Maps an error to its HTTP status and JSON body (shared by the JSON and the streaming endpoints)
+ */
+function describeError(err) {
   // Default error response
   let statusCode = 500;
   let errorResponse = {
@@ -42,6 +37,14 @@ function errorHandler(err, req, res, next) {
     statusCode = 404;
     errorResponse = {
       error: 'Not Found',
+      message: err.message,
+    };
+  } else if (err instanceof BudgetExceededError) {
+    statusCode = 429;
+    errorResponse = {
+      error: 'Budget Exceeded',
+      code: err.code,
+      period: err.period,
       message: err.message,
     };
   } else if (err instanceof RateLimitError) {
@@ -83,6 +86,21 @@ function errorHandler(err, req, res, next) {
     errorResponse.message = 'An unexpected error occurred';
   }
 
+  return { statusCode, errorResponse };
+}
+
+function errorHandler(err, req, res, next) {
+  // Log error
+  logger.error('Request error', {
+    error: err.message,
+    stack: err.stack,
+    path: req.path,
+    method: req.method,
+    body: req.body,
+  });
+
+  const { statusCode, errorResponse } = describeError(err);
+
   // Add request ID if available
   if (req.id) {
     errorResponse.requestId = req.id;
@@ -103,6 +121,7 @@ function notFoundHandler(req, res) {
 }
 
 module.exports = {
+  describeError,
   errorHandler,
   notFoundHandler,
 };

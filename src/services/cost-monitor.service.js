@@ -10,9 +10,10 @@ const config = require("../config");
 /**
  * Check if budget limit is exceeded
  * @param {string} period - 'daily' or 'monthly'
+ * @param {number} inFlightCost - spend of a running search not yet written to search_logs
  * @returns {Promise<Object>} Budget status
  */
-async function checkBudget(period = "daily") {
+async function checkBudget(period = "daily", inFlightCost = 0) {
   if (!config.enableCostLimits) {
     return {
       exceeded: false,
@@ -22,17 +23,16 @@ async function checkBudget(period = "daily") {
   }
 
   try {
-    const now = new Date();
     let since;
     let budgetLimit;
 
+    // Period starts come from the database clock: search_logs.created_at has no time zone, so a
+    // boundary built from the host's local midnight would be off by the host's UTC offset.
     if (period === "daily") {
-      // Start of today (midnight)
-      since = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      since = await logRepository.periodStart("day");
       budgetLimit = config.dailyBudgetUSD;
     } else if (period === "monthly") {
-      // Start of this month
-      since = new Date(now.getFullYear(), now.getMonth(), 1);
+      since = await logRepository.periodStart("month");
       budgetLimit = config.monthlyBudgetUSD;
     } else {
       throw new Error('Invalid period. Use "daily" or "monthly"');
@@ -40,7 +40,7 @@ async function checkBudget(period = "daily") {
 
     // Get AI usage stats for the period
     const stats = await logRepository.getAIStats(since);
-    const currentCost = stats.totalCost || 0;
+    const currentCost = (stats.totalCost || 0) + inFlightCost;
     const percentUsed = (currentCost / budgetLimit) * 100;
     const remaining = budgetLimit - currentCost;
 
@@ -90,16 +90,18 @@ async function checkBudget(period = "daily") {
 
 /**
  * Check if a new request should be allowed based on budget
+ * @param {number} inFlightCost - spend of a running search not yet written to search_logs,
+ *   so the agent loop can re-check the caps between steps
  * @returns {Promise<Object>} Authorization result
  */
-async function authorizeRequest() {
+async function authorizeRequest(inFlightCost = 0) {
   if (!config.enableCostLimits) {
     return { authorized: true, message: "Cost limits disabled" };
   }
 
   try {
     // Check daily budget first (more restrictive)
-    const dailyBudget = await checkBudget("daily");
+    const dailyBudget = await checkBudget("daily", inFlightCost);
 
     if (dailyBudget.exceeded) {
       return {
@@ -111,7 +113,7 @@ async function authorizeRequest() {
     }
 
     // Check monthly budget
-    const monthlyBudget = await checkBudget("monthly");
+    const monthlyBudget = await checkBudget("monthly", inFlightCost);
 
     if (monthlyBudget.exceeded) {
       return {
@@ -151,18 +153,12 @@ async function authorizeRequest() {
  */
 async function getCostStats() {
   try {
-    const now = new Date();
-
     // Today
-    const todayStart = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    );
+    const todayStart = await logRepository.periodStart("day");
     const todayStats = await logRepository.getAIStats(todayStart);
 
     // This month
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthStart = await logRepository.periodStart("month");
     const monthStats = await logRepository.getAIStats(monthStart);
 
     // All time
@@ -240,7 +236,28 @@ function logCostAlert(level, details) {
   // - Send SMS via Twilio
 }
 
+/**
+ * Write the AI spend of a background run (Radar ingestion, Offer refresh) to search_logs, under
+ * a clear label, so the daily and monthly budgets see it.
+ * @param {string} label - e.g. "radar:ingest", "offers:refresh"
+ * @param {{tokensInput: number, tokensOutput: number, cost: number}} spend - a spend tracker
+ */
+async function recordBackgroundSpend(label, spend, { latencyMs = null, errorMessage = null } = {}) {
+  if (spend.calls === 0) return null;
+  return logRepository.create({
+    query: label,
+    normalized_query: label,
+    cached: false,
+    latency_ms: latencyMs,
+    tokens_input: spend.tokensInput,
+    tokens_output: spend.tokensOutput,
+    ai_cost: spend.cost,
+    error_message: errorMessage,
+  });
+}
+
 module.exports = {
+  recordBackgroundSpend,
   checkBudget,
   authorizeRequest,
   getCostStats,

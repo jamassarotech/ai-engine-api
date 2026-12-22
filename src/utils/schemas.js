@@ -45,9 +45,9 @@ const summarySchema = z.object({
   verdict: z.string().describe("1-2 sentence recommendation or conclusion"),
 });
 
-// Recommendation schema (for AI generation)
-// Note: imageUrl and amazonUrl are added during enrichment, not by AI
-const recommendationSchema = z.object({
+// A Product the report picks (for AI generation; the model's output key stays "recommendations")
+// Note: Products and Offers are resolved after analysis, not by AI
+const productPickSchema = z.object({
   name: z
     .string()
     .describe(
@@ -61,6 +61,18 @@ const recommendationSchema = z.object({
     .min(0)
     .max(100)
     .describe("Recommendation score from 0-100 based on analysis"),
+  brand: z
+    .string()
+    .nullable()
+    .describe('Manufacturer of the product (e.g., "LG", "Apple"), or null if unknown'),
+  category: z
+    .enum(["tvs", "tech"])
+    .nullable()
+    .describe("tvs for televisions; tech for laptops and smartphones; null for anything else"),
+  productType: z
+    .enum(["tvs", "laptops", "smartphones"])
+    .nullable()
+    .describe("Product type within the category, or null if it is none of these"),
 });
 
 // Complete AI analysis response schema
@@ -72,7 +84,7 @@ const aiAnalysisSchema = z.object({
     .array(warningSchema)
     .describe("Array of warnings or important considerations"),
   recommendations: z
-    .array(recommendationSchema)
+    .array(productPickSchema)
     .describe(
       "Array of specific product recommendations (empty if query is not product-related)",
     ),
@@ -82,6 +94,30 @@ const aiAnalysisSchema = z.object({
     .describe("Confidence level based on source quality and consensus"),
 });
 
+// Product matching: the agent's verdict on each candidate Offer
+const offerMatchSchema = z.object({
+  matches: z.array(
+    z.object({
+      index: z.number().int().describe("Index of the Offer in the candidate list"),
+      confidence: z
+        .number()
+        .min(0)
+        .max(1)
+        .describe("Confidence from 0 to 1 that the Offer is exactly the same Product"),
+    }),
+  ),
+});
+
+// Verification: the agent's verdict on each claim of a draft report
+const claimVerdictSchema = z.object({
+  verdicts: z.array(
+    z.object({
+      id: z.string().describe("The claim id as given"),
+      supported: z.boolean().describe("True only if the evidence supports the claim"),
+    }),
+  ),
+});
+
 // Type exports for TypeScript-like usage in JSDoc
 /**
  * @typedef {z.infer<typeof proSchema>} Pro
@@ -89,7 +125,7 @@ const aiAnalysisSchema = z.object({
  * @typedef {z.infer<typeof warningSchema>} Warning
  * @typedef {z.infer<typeof quoteSchema>} Quote
  * @typedef {z.infer<typeof summarySchema>} Summary
- * @typedef {z.infer<typeof recommendationSchema>} Recommendation
+ * @typedef {z.infer<typeof productPickSchema>} ProductPick
  * @typedef {z.infer<typeof aiAnalysisSchema>} AIAnalysis
  */
 
@@ -99,6 +135,8 @@ module.exports = {
   warningSchema,
   quoteSchema,
   summarySchema,
-  recommendationSchema,
+  productPickSchema,
   aiAnalysisSchema,
+  offerMatchSchema,
+  claimVerdictSchema,
 };

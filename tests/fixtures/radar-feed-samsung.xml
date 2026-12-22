@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Samsung Newsroom</title>
+    <item>
+      <title>Samsung unveils the 2027 Neo QLED lineup</title>
+      <link>https://news.samsung.com/us/neo-qled-2027</link>
+      <pubDate>Mon, 14 Dec 2026 09:00:00 GMT</pubDate>
+      <description><![CDATA[<p>Samsung today announced its 2027 Neo QLED TVs. The lineup <b>adds</b> a new anti-glare panel. &quot;Every screen is built to cut reflections in bright rooms,&quot; the company said.</p>]]></description>
+    </item>
+    <item>
+      <title>Samsung expands Tizen free channels</title>
+      <link>https://news.samsung.com/us/tizen-free-channels</link>
+      <pubDate>Tue, 15 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Samsung TV Plus now offers more free channels on Tizen TVs.</description>
+    </item>
+    <item>
+      <title>Sponsored: buy this thing now</title>
+      <link>https://ads.example.net/promo/1</link>
+      <pubDate>Wed, 16 Dec 2026 09:00:00 GMT</pubDate>
+      <description>A promotional page on a portal that is not approved.</description>
+    </item>
+  </channel>
+</rss>

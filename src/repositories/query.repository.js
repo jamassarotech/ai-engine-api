@@ -91,14 +91,16 @@ async function findOrCreate(data) {
 }
 
 /**
- * Find query by normalized query string
+ * Find query by normalized query string. The row carries `age_hours`, computed by the database:
+ * queries.created_at is a TIMESTAMP without time zone, so the app must not compare it to its own clock.
  * @param {string} normalizedQuery - Normalized query string
  * @returns {Promise<Object|null>} Query object or null
  */
 async function findByNormalizedQuery(normalizedQuery) {
   try {
     const result = await pool.query(
-      `SELECT * FROM queries WHERE normalized_query = $1 ORDER BY created_at DESC LIMIT 1`,
+      `SELECT *, EXTRACT(EPOCH FROM (NOW() - created_at)) / 3600 AS age_hours
+         FROM queries WHERE normalized_query = $1 ORDER BY created_at DESC LIMIT 1`,
       [normalizedQuery]
     );
 
@@ -117,7 +119,8 @@ async function findByNormalizedQuery(normalizedQuery) {
 async function findBySlug(slug) {
   try {
     const result = await pool.query(
-      `SELECT * FROM queries WHERE slug = $1`,
+      `SELECT *, EXTRACT(EPOCH FROM (NOW() - created_at)) / 3600 AS age_hours
+         FROM queries WHERE slug = $1`,
       [slug]
     );
 

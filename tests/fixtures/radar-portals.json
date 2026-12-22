@@ -1,0 +1,6 @@
+{
+  "portals": [
+    { "name": "Samsung Newsroom", "feedUrl": "https://feeds.test/samsung.xml", "category": "tvs", "brand": "samsung", "domains": ["news.samsung.com"] },
+    { "name": "RTINGS", "feedUrl": "https://feeds.test/rtings.atom", "category": "tvs", "domains": ["rtings.com"] }
+  ]
+}

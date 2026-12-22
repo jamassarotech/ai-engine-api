@@ -236,7 +236,19 @@ async function getAIStats(since = null) {
   }
 }
 
+/**
+ * Start of the current day or month on the database clock, in the same (zone-less) form as
+ * search_logs.created_at, so it can be passed straight back as a `since` filter.
+ * @param {"day"|"month"} unit
+ * @returns {Promise<Date>}
+ */
+async function periodStart(unit) {
+  const result = await pool.query(`SELECT date_trunc($1, NOW())::timestamp AS start`, [unit]);
+  return result.rows[0].start;
+}
+
 module.exports = {
+  periodStart,
   create,
   getRecent,
   getByDateRange,

@@ -1,5 +1,6 @@
 const costMonitorService = require("../services/cost-monitor.service");
 const logRepository = require("../repositories/log.repository");
+const productRepository = require("../repositories/product.repository");
 const logger = require("../utils/logger");
 
 /**
@@ -143,7 +144,26 @@ async function getErrors(req, res) {
   }
 }
 
+/**
+ * Get Offers left out of Product pages because the match was uncertain
+ */
+async function getUncertainMatches(req, res) {
+  try {
+    const limit = parseInt(req.query.limit || "100", 10);
+    const data = await productRepository.findUncertainMatches(limit);
+    res.json({ success: true, data, count: data.length, timestamp: new Date().toISOString() });
+  } catch (error) {
+    logger.error("Failed to get uncertain matches", { error: error.message });
+    res.status(500).json({
+      success: false,
+      error: "Failed to retrieve uncertain matches",
+      message: error.message,
+    });
+  }
+}
+
 module.exports = {
+  getUncertainMatches,
   getCostStats,
   getBudgetStatus,
   getRecentLogs,

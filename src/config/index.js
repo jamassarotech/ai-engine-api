@@ -22,9 +22,20 @@ const config = {
 
   // External APIs
   youtubeApiKey: process.env.YOUTUBE_API_KEY || "",
+  serpApiKey: process.env.SERPAPI_API_KEY || "",
   openaiApiKey: process.env.OPENAI_API_KEY || "",
   googleSearchApiKey: process.env.GOOGLE_SEARCH_API_KEY || "",
   googleSearchEngineId: process.env.GOOGLE_SEARCH_ENGINE_ID || "",
+
+  // Product matching: the agent's proposed Offer matches below this confidence (0-1) are left out
+  matchConfidenceThreshold: parseFloat(process.env.MATCH_CONFIDENCE_THRESHOLD || "0.8"),
+
+  // Agentic search: each search is capped in tool-using steps and in AI spend (USD)
+  agentModel: process.env.AGENT_MODEL || "gpt-4o",
+  agentMaxSteps: parseInt(process.env.AGENT_MAX_STEPS || "8", 10),
+  agentMaxSpendUSD: parseFloat(process.env.AGENT_MAX_SPEND_USD || "0.25"),
+  // Below this many sources the agent is asked to look for more evidence
+  agentMinSources: parseInt(process.env.AGENT_MIN_SOURCES || "3", 10),
 
   // Performance settings
   requestTimeout: parseInt(process.env.REQUEST_TIMEOUT || "10000", 10), // Reduced from 30s to 10s
@@ -43,6 +54,54 @@ const config = {
   monthlyBudgetUSD: parseFloat(process.env.MONTHLY_BUDGET_USD || "100.00"), // Monthly budget limit
   costAlertThreshold: parseFloat(process.env.COST_ALERT_THRESHOLD || "0.80"), // Alert at 80% of budget
   enableCostLimits: process.env.ENABLE_COST_LIMITS !== "false", // Enable by default
+
+  // Access control
+  // Comma-separated browser origins allowed to call the API (frontend dev + deployed site)
+  allowedOrigins: (process.env.ALLOWED_ORIGINS || "http://localhost:3001")
+    .split(",")
+    .map((o) => o.trim().replace(/\/+$/, ""))
+    .filter(Boolean),
+  // Offer freshness and background refresh (stale after N hours; viewed window; per-run cap; timer interval, 0 = off)
+  offerStaleAfterHours: parseFloat(process.env.OFFER_STALE_AFTER_HOURS || "24"),
+  offerRefreshViewWindowHours: parseFloat(process.env.OFFER_REFRESH_VIEW_WINDOW_HOURS || "168"),
+  offerRefreshMaxProducts: parseInt(process.env.OFFER_REFRESH_MAX_PRODUCTS || "50", 10),
+  offerRefreshIntervalMinutes: parseFloat(process.env.OFFER_REFRESH_INTERVAL_MINUTES || "60"),
+  // Tech Radar ingestion (ADR 0002): approved Radar Source list file (RADAR_PORTALS_FILE, vocabulary exception), timer interval (0 = off), items read per Source per run
+  radarPortalsFile: process.env.RADAR_PORTALS_FILE || require("path").join(__dirname, "radar-portals.json"),
+  radarIngestIntervalMinutes: parseFloat(process.env.RADAR_INGEST_INTERVAL_MINUTES || "60"),
+  // Radar duplicate merging: items in the same Category within this window are compared by title
+  radarMergeWindowHours: parseFloat(process.env.RADAR_MERGE_WINDOW_HOURS || "72"),
+  radarMergeMinOverlap: parseFloat(process.env.RADAR_MERGE_MIN_OVERLAP || "0.5"),
+  radarMaxItemsPerPortal: parseInt(process.env.RADAR_MAX_ITEMS_PER_PORTAL || "20", 10),
+  // Bearer credential required by /api/stats/*; when empty, stats endpoints refuse everyone
+  statsApiKey: process.env.STATS_API_KEY || "",
+
+  // Vendors whose links are affiliate links, as "Vendor:commissionRate" pairs (rate optional),
+  // e.g. "Best Buy:0.04,Crutchfield". Drives the affiliate disclosure only; never Vendor ranking.
+  affiliateVendors: Object.fromEntries(
+    (process.env.AFFILIATE_VENDORS || "")
+      .split(",")
+      .map((pair) => pair.trim())
+      .filter(Boolean)
+      .map((pair) => {
+        const i = pair.lastIndexOf(":");
+        return i === -1 ? [pair, null] : [pair.slice(0, i).trim(), parseFloat(pair.slice(i + 1)) || null];
+      }),
+  ),
+
+  // Accounts (magic-link sign-in)
+  // Frontend origin used to build the link in the sign-in email (link: <SITE_URL>/auth/verify?token=...)
+  siteUrl: (process.env.SITE_URL || "http://localhost:3001").replace(/\/+$/, ""),
+  loginTokenTtlMinutes: parseInt(process.env.LOGIN_TOKEN_TTL_MINUTES || "15", 10),
+  sessionTtlDays: parseInt(process.env.SESSION_TTL_DAYS || "30", 10),
+  // Sign-in link requests: at most N per email and M per client IP within the window (in memory, one instance)
+  authLinkMaxPerEmail: parseInt(process.env.AUTH_LINK_MAX_PER_EMAIL || "5", 10),
+  authLinkMaxPerIp: parseInt(process.env.AUTH_LINK_MAX_PER_IP || "20", 10),
+  authLinkWindowMinutes: parseFloat(process.env.AUTH_LINK_WINDOW_MINUTES || "15"),
+  // Email delivery: "resend" (HTTPS API) or "console" (logs the message, never sends)
+  emailProvider: process.env.EMAIL_PROVIDER || (process.env.RESEND_API_KEY ? "resend" : "console"),
+  resendApiKey: process.env.RESEND_API_KEY || "",
+  emailFrom: process.env.EMAIL_FROM || "",
 
   // Optional settings
   logLevel: process.env.LOG_LEVEL || "info",

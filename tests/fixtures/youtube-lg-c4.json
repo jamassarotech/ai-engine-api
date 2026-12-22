@@ -1,0 +1,22 @@
+[
+  {
+    "source_type": "youtube",
+    "title": "LG C4 OLED Review - Worth the Upgrade?",
+    "url": "https://www.youtube.com/watch?v=fixture-c4-review",
+    "author": "Fixture Reviews",
+    "published_at": "2026-03-01T12:00:00.000Z",
+    "text": "The LG C4 delivers superb OLED contrast and excellent gaming features.",
+    "score": 150000,
+    "metadata": { "videoId": "fixture-c4-review" }
+  },
+  {
+    "source_type": "youtube",
+    "title": "LG C4 vs the competition",
+    "url": "https://www.youtube.com/watch?v=fixture-c4-compare",
+    "author": "Fixture Compare",
+    "published_at": "2026-04-10T12:00:00.000Z",
+    "text": "Brightness is the main limitation compared with QD-OLED rivals.",
+    "score": 42000,
+    "metadata": { "videoId": "fixture-c4-compare" }
+  }
+]

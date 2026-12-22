@@ -1,0 +1,70 @@
+{
+  "portals": [
+    {
+      "name": "Samsung Newsroom",
+      "feedUrl": "https://news.samsung.com/us/feed/",
+      "category": "tvs",
+      "brand": "samsung",
+      "domains": [
+        "news.samsung.com"
+      ]
+    },
+    {
+      "name": "RTINGS",
+      "feedUrl": "https://www.rtings.com/rss/tv/news.xml",
+      "category": "tvs",
+      "domains": [
+        "rtings.com"
+      ]
+    },
+    {
+      "name": "The Verge (TV)",
+      "feedUrl": "https://www.theverge.com/rss/tv/index.xml",
+      "category": "tvs",
+      "domains": [
+        "theverge.com"
+      ]
+    },
+    {
+      "name": "Engadget",
+      "feedUrl": "https://www.engadget.com/rss.xml",
+      "category": "tvs",
+      "domains": [
+        "engadget.com"
+      ]
+    },
+    {
+      "name": "Apple Newsroom",
+      "feedUrl": "https://www.apple.com/newsroom/rss-feed.rss",
+      "category": "tech",
+      "brand": "apple",
+      "domains": [
+        "apple.com"
+      ]
+    },
+    {
+      "name": "The Verge (Tech)",
+      "feedUrl": "https://www.theverge.com/rss/tech/index.xml",
+      "category": "tech",
+      "domains": [
+        "theverge.com"
+      ]
+    },
+    {
+      "name": "Engadget (Mobile)",
+      "feedUrl": "https://www.engadget.com/mobile/rss.xml",
+      "category": "tech",
+      "domains": [
+        "engadget.com"
+      ]
+    },
+    {
+      "name": "RTINGS (Laptops)",
+      "feedUrl": "https://www.rtings.com/rss/laptop/news.xml",
+      "category": "tech",
+      "domains": [
+        "rtings.com"
+      ]
+    }
+  ]
+}
