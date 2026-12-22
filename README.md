@@ -242,7 +242,7 @@ Signed-in shoppers only (`Authorization: Bearer <sessionToken>`, else 401). A sh
 
 Everything under `/api/admin` needs `Authorization: Bearer <STATS_API_KEY>`: `POST /refresh-offers`, `POST /ingest-radar`, `GET /radar/reported`, `POST /radar/:id/restore`, and `GET /job-runs?limit=&job=` (default 50, max 200).
 
-`GET /api/admin/job-runs` returns `{runs: [{id, job, status, startedAt, finishedAt, counts, error}]}`, newest first. Every run of the Offer refresh (`offer_refresh`) and Radar ingestion (`radar_ingest`) is recorded in the `job_runs` table (migration `140_`): `status` is `ok`, `partial` (some Products/feeds/items failed, or a budget ran out) or `failed` (everything failed, or the run threw; `error` carries the message). Check it after deploys and when a feed or the aggregator misbehaves.
+`GET /api/admin/job-runs` returns `{runs: [{id, job, status, startedAt, finishedAt, counts, error}]}`, newest first. Every run of the Offer refresh (`offer_refresh`) and Radar ingestion (`radar_ingest`) is recorded in the `job_runs` table (migration `140_`): `status` is `ok`, `partial` (some Products/feeds/items failed, or a budget ran out) or `failed` (everything failed, or the run threw; `error` carries the message). A Radar run's `counts.sourceResults` gives the outcome per Source (`{source, status: "ok", fetched}` or `{source, status: "failed", httpStatus, error}`); one failing Source does not stop the others. Check it after deploys and when a feed or the aggregator misbehaves.
 
 ## Not built yet
 
@@ -255,7 +255,7 @@ User stories from the spec that are not in any ticket's acceptance criteria and 
 
 ## Before production
 
-- [ ] Verify every feed URL in `src/config/radar-portals.json` returns a valid RSS/Atom feed (they could not be checked live when written), and fix or remove the ones that do not. Check `GET /api/admin/job-runs` after the first ingestion.
+- [x] Radar feeds were verified live on 2026-12-22: Samsung Newsroom, Apple Newsroom, The Verge (TV, Tech and Games), Engadget, PlayStation Blog and Xbox Wire return entries. RTINGS (no public feed found; both feeds returned 404) and Engadget Mobile (403) were removed. Re-verify when you add a Source, and check `GET /api/admin/job-runs` after the first ingestion: each `radar_ingest` run lists `counts.sourceResults`, one entry per Source with `fetched` items or `failed` with the `httpStatus`, so a Source that stops working shows up there.
 - [ ] Set `RESEND_API_KEY` and `EMAIL_FROM` (the console email provider refuses to run in production), `STATS_API_KEY`, `ALLOWED_ORIGINS`, `SITE_URL`.
 - [ ] Set `AFFILIATE_VENDORS` to the Vendors you actually have affiliate links with.
 - [ ] Product images are shown from third-party hosts: when you set a Content-Security-Policy on the frontend host, allow `img-src` for the shopping aggregator's image hosts (or `https:`). There is deliberately no per-host allowlist in the API: the aggregator returns many retailer CDNs, so a list would silently drop real images; the API only keeps http(s) URLs up to 2048 characters.

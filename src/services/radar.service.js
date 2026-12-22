@@ -151,11 +151,18 @@ async function processItem(item, source, ids, hooks) {
   return inserted ? "published" : "skipped";
 }
 
+/** The HTTP status behind a failed feed read (the provider wraps the axios error), or null. */
+const httpStatusOf = (error) => {
+  const status = error && error.originalError && error.originalError.response && error.originalError.response.status;
+  return Number.isInteger(status) ? status : null;
+};
+
 /**
  * Read every approved Source feed and publish new Radar Entries. Idempotent per source URL.
  * The AI spend of the run is written to search_logs as "radar:ingest" and the daily and monthly
  * budgets are checked before every item; when one is used up the run stops (`budgetExhausted`).
- * Every run is recorded in job_runs.
+ * Every run is recorded in job_runs, with the outcome per Source (`sourceResults`: items fetched, or
+ * the failure with its HTTP status), so a Source that stops working is visible.
  * @returns {Promise<{sources: number, failedSources: number, considered: number, published: number, merged: number, skipped: number, rejected: number, failed: number, budgetExhausted: boolean, aiCostUSD: number, status: string}>}
  */
 function ingestAll() {
@@ -164,7 +171,8 @@ function ingestAll() {
 
 async function runIngest() {
   const sources = loadSources();
-  const result = { sources: sources.length, failedSources: 0, considered: 0, published: 0, merged: 0, skipped: 0, rejected: 0, failed: 0, budgetExhausted: false };
+  const sourceResults = [];
+  const result = { sources: sources.length, sourceResults, failedSources: 0, considered: 0, published: 0, merged: 0, skipped: 0, rejected: 0, failed: 0, budgetExhausted: false };
   const spend = createSpendTracker();
   const hooks = { onUsage: (usage) => spend.add(usage) };
   const startedAt = Date.now();
@@ -178,7 +186,9 @@ async function runIngest() {
         if (!categoryId) throw new Error(`unknown Category "${source.category}"`);
         const brandId = source.brand ? await radarRepository.findBrandId(source.brand) : null;
         const knownBrands = brandId ? [] : await radarRepository.listCategoryBrands(source.category);
-        const items = (await feedProvider.fetchFeed(source.feedUrl, { allowedDomains: source.domains }))
+        const fetched = await feedProvider.fetchFeed(source.feedUrl, { allowedDomains: source.domains });
+        sourceResults.push({ source: source.name, status: "ok", fetched: fetched.length });
+        const items = fetched
           .slice()
           .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)))
           .slice(0, config.radarMaxItemsPerPortal);
@@ -200,6 +210,7 @@ async function runIngest() {
       } catch (error) {
         result.failedSources++;
         lastError = error.message;
+        sourceResults.push({ source: source.name, status: "failed", httpStatus: httpStatusOf(error), error: error.message });
         logger.error("Radar source failed", { source: source.name, error: error.message });
       }
     }

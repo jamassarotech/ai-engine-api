@@ -10,14 +10,6 @@
       ]
     },
     {
-      "name": "RTINGS",
-      "feedUrl": "https://www.rtings.com/rss/tv/news.xml",
-      "category": "tvs",
-      "domains": [
-        "rtings.com"
-      ]
-    },
-    {
       "name": "The Verge (TV)",
       "feedUrl": "https://www.theverge.com/rss/tv/index.xml",
       "category": "tvs",
@@ -48,22 +40,6 @@
       "category": "tech",
       "domains": [
         "theverge.com"
-      ]
-    },
-    {
-      "name": "Engadget (Mobile)",
-      "feedUrl": "https://www.engadget.com/mobile/rss.xml",
-      "category": "tech",
-      "domains": [
-        "engadget.com"
-      ]
-    },
-    {
-      "name": "RTINGS (Laptops)",
-      "feedUrl": "https://www.rtings.com/rss/laptop/news.xml",
-      "category": "tech",
-      "domains": [
-        "rtings.com"
       ]
     }
   ]
