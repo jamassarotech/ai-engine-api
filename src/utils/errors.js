@@ -33,6 +33,18 @@ class RateLimitError extends AppError {
 }
 
 /**
+ * 429 - Budget exhausted
+ * The daily or monthly AI budget is used up. Carries a stable `code` for clients.
+ */
+class BudgetExceededError extends AppError {
+  constructor(message = 'AI budget exceeded', period = null) {
+    super(message, 429);
+    this.code = 'budget_exceeded';
+    this.period = period;
+  }
+}
+
+/**
  * 500 - Internal Server Error
  * Used for database operation failures
  */
@@ -91,6 +103,7 @@ module.exports = {
   AppError,
   ValidationError,
   RateLimitError,
+  BudgetExceededError,
   DatabaseError,
   CacheError,
   ProviderError,

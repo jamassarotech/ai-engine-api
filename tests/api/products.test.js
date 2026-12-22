@@ -1,6 +1,7 @@
 const request = require("supertest");
 const app = require("../../src/app");
 const outside = require("../support/outside-services");
+const { toolStep, finalStep } = require("../support/agent-steps");
 
 const search = (query) => request(app).post("/api/search").send({ query });
 
@@ -81,9 +82,12 @@ describe("Products and Offers on the Research Report", () => {
   });
 
   test("a Query with no recommended Products has no Products and never calls the aggregator", async () => {
-    const analysis = JSON.parse(JSON.stringify(require("../fixtures/openai-lg-c4.json")));
-    analysis.analysis.recommendations = [];
-    outside.openai.generateAnalysis.use(async () => analysis);
+    const analysis = JSON.parse(JSON.stringify(require("../fixtures/openai-lg-c4.json").analysis));
+    analysis.recommendations = [];
+    outside.openai.agentStep.script([
+      toolStep([["search_youtube", { query: "why is my wifi slow" }], ["search_reddit", { query: "why is my wifi slow" }]]),
+      finalStep(analysis),
+    ]);
 
     const res = await search("why is my wifi slow");
 

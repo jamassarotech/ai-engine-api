@@ -1,13 +1,14 @@
 const normalizationService = require("./normalization.service");
 const cacheService = require("./cache.service");
-const analysisService = require("./analysis.service");
+const agentService = require("./agent.service");
+const { createSpendTracker } = require("../utils/spend-tracker");
 const costMonitorService = require("./cost-monitor.service");
 const queryRepository = require("../repositories/query.repository");
 const resultRepository = require("../repositories/result.repository");
 const sourceRepository = require("../repositories/source.repository");
 const logRepository = require("../repositories/log.repository");
 const logger = require("../utils/logger");
-const { ValidationError, DatabaseError } = require("../utils/errors");
+const { ValidationError, BudgetExceededError, DatabaseError } = require("../utils/errors");
 const productService = require("./product.service");
 
 /**
@@ -22,16 +23,16 @@ const productService = require("./product.service");
  * @param {boolean} options.skipCache - Skip cache lookup (default: false)
  * @param {number} options.cacheMaxAgeHours - Max cache age in hours (default: 24)
  * @param {string} [options.userId] - User ID from frontend localStorage
+ * @param {Function} [options.onProgress] - Optional agent progress hook (see agent.service)
  * @returns {Promise<Object>} Search result
  */
 async function executeSearch(rawQuery, options = {}) {
-  const { skipCache = false, cacheMaxAgeHours = 24, userId } = options;
+  const { skipCache = false, cacheMaxAgeHours = 24, userId, onProgress } = options;
 
   const startTime = Date.now();
   let cached = false;
-  let tokensInput = 0;
-  let tokensOutput = 0;
-  let aiCost = 0;
+  // Every AI call of this search lands here, whether or not the search succeeds
+  const spend = createSpendTracker();
   let errorMessage = null;
 
   try {
@@ -82,16 +83,19 @@ async function executeSearch(rawQuery, options = {}) {
     // Step 4a: Check budget before making AI API call
     const budgetCheck = await costMonitorService.authorizeRequest();
     if (!budgetCheck.authorized) {
-      throw new ValidationError(budgetCheck.message);
+      throw new BudgetExceededError(
+        budgetCheck.message,
+        String(budgetCheck.reason).startsWith("monthly") ? "monthly" : "daily",
+      );
     }
 
-    // Perform complete analysis
-    const analysisResult =
-      await analysisService.performCompleteAnalysis(normalized);
-
-    tokensInput = analysisResult.metadata.tokens_input;
-    tokensOutput = analysisResult.metadata.tokens_output;
-    aiCost = analysisResult.metadata.ai_cost;
+    // The agent researches the Query within its step and spend caps
+    const analysisResult = await agentService.runSearchAgent({
+      query: normalized,
+      queryType: type,
+      spend,
+      onProgress,
+    });
 
     // Step 5: Store in database
     const storedResult = await storeSearchResult(
@@ -109,9 +113,9 @@ async function executeSearch(rawQuery, options = {}) {
       normalized_query: normalized,
       cached: false,
       latency_ms: Date.now() - startTime,
-      tokens_input: tokensInput,
-      tokens_output: tokensOutput,
-      ai_cost: aiCost,
+      tokens_input: spend.tokensInput,
+      tokens_output: spend.tokensOutput,
+      ai_cost: spend.cost,
     });
 
     logger.info("Search completed successfully", {
@@ -138,9 +142,9 @@ async function executeSearch(rawQuery, options = {}) {
         normalized_query: normalizationService.normalizeQuery(rawQuery),
         cached: false,
         latency_ms: latency,
-        tokens_input: tokensInput,
-        tokens_output: tokensOutput,
-        ai_cost: aiCost,
+        tokens_input: spend.tokensInput,
+        tokens_output: spend.tokensOutput,
+        ai_cost: spend.cost,
         error_message: errorMessage,
       });
     } catch (logError) {
@@ -221,6 +225,7 @@ async function storeSearchResult(
       tokens_input: analysisResult.metadata.tokens_input,
       tokens_output: analysisResult.metadata.tokens_output,
       ai_cost: analysisResult.metadata.ai_cost,
+      agent_metadata: analysisResult.metadata.agent,
     });
 
     logger.info("Search result stored", {
@@ -264,6 +269,7 @@ async function formatCachedResponse(cachedResult) {
       lastUpdated: result.generated_at,
       cached: true,
       confidence: result.confidence,
+      agent: result.agent_metadata_json || null,
     },
     summary: result.summary,
     pros: result.pros_json,
@@ -298,14 +304,12 @@ async function formatFreshResponse(storedResult, analysisResult) {
       lastUpdated: new Date().toISOString(),
       cached: false,
       confidence: analysisResult.analysis.confidence,
+      agent: analysisResult.metadata.agent,
     },
     summary: analysisResult.analysis.summary,
     pros: analysisResult.analysis.pros,
     cons: analysisResult.analysis.cons,
-    products: await productService.resolveProductsWithOffers(
-      analysisResult.analysis.recommendations || [],
-      analysisResult.query,
-    ),
+    products: analysisResult.products,
     warnings: analysisResult.analysis.warnings,
     quotes: analysisResult.analysis.quotes,
     sources: {

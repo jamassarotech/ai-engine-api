@@ -10,9 +10,10 @@ const config = require("../config");
 /**
  * Check if budget limit is exceeded
  * @param {string} period - 'daily' or 'monthly'
+ * @param {number} inFlightCost - spend of a running search not yet written to search_logs
  * @returns {Promise<Object>} Budget status
  */
-async function checkBudget(period = "daily") {
+async function checkBudget(period = "daily", inFlightCost = 0) {
   if (!config.enableCostLimits) {
     return {
       exceeded: false,
@@ -40,7 +41,7 @@ async function checkBudget(period = "daily") {
 
     // Get AI usage stats for the period
     const stats = await logRepository.getAIStats(since);
-    const currentCost = stats.totalCost || 0;
+    const currentCost = (stats.totalCost || 0) + inFlightCost;
     const percentUsed = (currentCost / budgetLimit) * 100;
     const remaining = budgetLimit - currentCost;
 
@@ -90,16 +91,18 @@ async function checkBudget(period = "daily") {
 
 /**
  * Check if a new request should be allowed based on budget
+ * @param {number} inFlightCost - spend of a running search not yet written to search_logs,
+ *   so the agent loop can re-check the caps between steps
  * @returns {Promise<Object>} Authorization result
  */
-async function authorizeRequest() {
+async function authorizeRequest(inFlightCost = 0) {
   if (!config.enableCostLimits) {
     return { authorized: true, message: "Cost limits disabled" };
   }
 
   try {
     // Check daily budget first (more restrictive)
-    const dailyBudget = await checkBudget("daily");
+    const dailyBudget = await checkBudget("daily", inFlightCost);
 
     if (dailyBudget.exceeded) {
       return {
@@ -111,7 +114,7 @@ async function authorizeRequest() {
     }
 
     // Check monthly budget
-    const monthlyBudget = await checkBudget("monthly");
+    const monthlyBudget = await checkBudget("monthly", inFlightCost);
 
     if (monthlyBudget.exceeded) {
       return {

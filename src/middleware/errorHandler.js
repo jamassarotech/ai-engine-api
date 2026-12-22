@@ -3,6 +3,7 @@ const {
   AppError,
   ValidationError,
   RateLimitError,
+  BudgetExceededError,
   DatabaseError,
   CacheError,
   ProviderError,
@@ -42,6 +43,14 @@ function errorHandler(err, req, res, next) {
     statusCode = 404;
     errorResponse = {
       error: 'Not Found',
+      message: err.message,
+    };
+  } else if (err instanceof BudgetExceededError) {
+    statusCode = 429;
+    errorResponse = {
+      error: 'Budget Exceeded',
+      code: err.code,
+      period: err.period,
       message: err.message,
     };
   } else if (err instanceof RateLimitError) {

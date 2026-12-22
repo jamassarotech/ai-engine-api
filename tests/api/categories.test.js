@@ -8,7 +8,7 @@ const search = (query) => request(app).post("/api/search").send({ query });
 function recommend(...recs) {
   const completion = JSON.parse(JSON.stringify(require("../fixtures/openai-lg-c4.json")));
   completion.analysis.recommendations = recs.map((r) => ({ summary: "ok", score: 80, ...r }));
-  outside.openai.generateAnalysis.use(async () => completion);
+  outside.openai.agentStep.useReport(completion.analysis);
   outside.shopping.searchOffers.use(async () => []);
 }
 

@@ -30,6 +30,13 @@ const config = {
   // Product matching: the agent's proposed listing matches below this confidence (0-1) are left out
   matchConfidenceThreshold: parseFloat(process.env.MATCH_CONFIDENCE_THRESHOLD || "0.8"),
 
+  // Agentic search: each search is capped in tool-using steps and in AI spend (USD)
+  agentModel: process.env.AGENT_MODEL || "gpt-4o",
+  agentMaxSteps: parseInt(process.env.AGENT_MAX_STEPS || "8", 10),
+  agentMaxSpendUSD: parseFloat(process.env.AGENT_MAX_SPEND_USD || "0.25"),
+  // Below this many sources the agent is asked to look for more evidence
+  agentMinSources: parseInt(process.env.AGENT_MIN_SOURCES || "3", 10),
+
   // Performance settings
   requestTimeout: parseInt(process.env.REQUEST_TIMEOUT || "10000", 10), // Reduced from 30s to 10s
   maxSourcesPerQuery: parseInt(process.env.MAX_SOURCES_PER_QUERY || "20", 10),
