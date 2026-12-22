@@ -26,7 +26,9 @@ function formatOffer(row) {
     currency: row.currency,
     availability: row.availability,
     url: row.url,
-    isAffiliate: row.is_affiliate,
+    // Per-Vendor configuration. Offer order is decided in the repository from price and
+    // availability only; commission is deliberately never read there.
+    isAffiliate: Object.prototype.hasOwnProperty.call(config.affiliateVendors, row.vendor),
     lastCheckedAt: lastChecked.toISOString(),
     // Offers older than 24 hours must never be presented as current
     isStale: clock.now().getTime() - lastChecked.getTime() > config.offerStaleAfterHours * HOUR_MS,
