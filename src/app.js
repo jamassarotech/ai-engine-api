@@ -87,6 +87,7 @@ app.get("/", (req, res) => {
       categoryBySlug: "GET /api/categories/:slug",
       counts: "GET /api/counts",
       priceHistory: "GET /api/products/:slug/price-history",
+      productEvidence: "GET /api/products/:slug/evidence",
       refreshOffers: "POST /api/admin/refresh-offers",
       radar: "GET /api/radar",
       reportRadarEntry: "POST /api/radar/:id/report",
