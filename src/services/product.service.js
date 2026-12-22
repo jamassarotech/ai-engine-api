@@ -3,6 +3,7 @@ const config = require("../config");
 const openaiProvider = require("../providers/openai.provider");
 const shoppingProvider = require("../providers/shopping.provider");
 const { normalizeModelName, cleanIdentifier } = require("../providers/shopping.normalize");
+const trackingService = require("./tracking.service");
 const classificationService = require("./classification.service");
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
@@ -165,6 +166,11 @@ async function checkOffers(initialProduct) {
   }
   await productRepository.replaceOffers(product.id, [...cheapestByVendor.values()], clock.now());
   await productRepository.replaceUncertainMatches(product.id, uncertain);
+  try {
+    await trackingService.afterOfferCheck(product, await productRepository.findOffers(product.id));
+  } catch (error) {
+    logger.error("Price alert processing failed", { product: product.slug, error: error.message });
+  }
   return { product, ok: true };
 }
 
