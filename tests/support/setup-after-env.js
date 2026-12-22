@@ -1,0 +1,24 @@
+const { pool } = require("../../src/db/connection");
+const outside = require("./outside-services");
+
+// Replace the outside services at the provider boundary (jest hoists these above the requires).
+jest.mock("../../src/providers/youtube.provider", () => require("./outside-services").providerModule("youtube"));
+jest.mock("../../src/providers/reddit.provider", () => require("./outside-services").providerModule("reddit"));
+jest.mock("../../src/providers/openai.provider", () => require("./outside-services").providerModule("openai"));
+
+beforeEach(() => outside.resetAll());
+
+// Clean database between tests: wipe every table the migrations created.
+beforeEach(async () => {
+  const { rows } = await pool.query(
+    "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
+  );
+  if (rows.length > 0) {
+    const names = rows.map((r) => `"${r.tablename}"`).join(", ");
+    await pool.query(`TRUNCATE ${names} RESTART IDENTITY CASCADE`);
+  }
+});
+
+afterAll(async () => {
+  await pool.end();
+});
