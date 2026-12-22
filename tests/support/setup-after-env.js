@@ -6,6 +6,7 @@ jest.mock("../../src/providers/youtube.provider", () => require("./outside-servi
 jest.mock("../../src/providers/reddit.provider", () => require("./outside-services").providerModule("reddit"));
 jest.mock("../../src/providers/openai.provider", () => require("./outside-services").providerModule("openai"));
 jest.mock("../../src/providers/email.provider", () => require("./outside-services").providerModule("email"));
+jest.mock("../../src/providers/shopping.provider", () => require("./outside-services").providerModule("shopping"));
 
 beforeEach(() => outside.resetAll());
 

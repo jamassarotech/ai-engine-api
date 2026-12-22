@@ -12,6 +12,7 @@ const registry = {
   reddit: require("./fakes/reddit"),
   openai: require("./fakes/openai"),
   email: require("./fakes/email"),
+  shopping: require("./fakes/shopping"),
 };
 
 function resetAll() {

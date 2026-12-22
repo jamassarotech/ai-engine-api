@@ -46,7 +46,7 @@ const summarySchema = z.object({
 });
 
 // Recommendation schema (for AI generation)
-// Note: imageUrl and amazonUrl are added during enrichment, not by AI
+// Note: Products and Offers are resolved after analysis, not by AI
 const recommendationSchema = z.object({
   name: z
     .string()

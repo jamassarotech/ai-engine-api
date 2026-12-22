@@ -9,6 +9,7 @@ const searchRoutes = require("./routes/search.routes");
 const statsRoutes = require("./routes/stats.routes");
 const { loadSession } = require("./middleware/sessionAuth");
 const authRoutes = require("./routes/auth.routes");
+const productRoutes = require("./routes/product.routes");
 
 /**
  * Express App Setup
@@ -43,6 +44,8 @@ app.get("/health", (req, res) => {
 // API routes
 app.use("/api/auth", authRoutes);
 app.use("/api", loadSession, searchRoutes);
+app.use("/api", searchRoutes);
+app.use("/api", productRoutes);
 app.use("/api/stats", requireStatsKey, statsRoutes);
 
 // Root endpoint
@@ -61,6 +64,7 @@ app.get("/", (req, res) => {
         me: "GET /api/auth/me",
         signOut: "POST /api/auth/sign-out",
       },
+      productBySlug: "GET /api/products/:slug",
       stats: {
         cost: "GET /api/stats/cost",
         budget: "GET /api/stats/budget",
