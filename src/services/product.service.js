@@ -13,6 +13,7 @@ const classificationService = require("./classification.service");
 const relatedService = require("./related.service");
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
+const { collectImages, collectSpecs } = require("./product-media");
 const logger = require("../utils/logger");
 const clock = require("../utils/clock");
 
@@ -189,6 +190,10 @@ async function checkOffers(initialProduct, hooks = {}) {
         AVAILABILITY_RANK[offer.availability] < AVAILABILITY_RANK[current.availability]);
     if (better) cheapestByVendor.set(offer.vendor, offer);
   }
+  await productRepository.setMedia(product.id, {
+    images: collectImages(accepted),
+    specs: collectSpecs(accepted),
+  });
   await productRepository.replaceOffers(product.id, [...cheapestByVendor.values()], clock.now());
   await productRepository.replaceUncertainMatches(product.id, uncertain);
   try {
@@ -329,6 +334,11 @@ async function getProductBySlug(slug) {
   const extra = {
     brand: product.brand_slug ? { slug: product.brand_slug, name: product.brand_name } : null,
     category: product.category_slug ? { slug: product.category_slug, name: product.category_name } : null,
+    images: (product.images_json || []).map((url, i, all) => ({
+      url,
+      alt: `${product.name}${all.length > 1 ? `, image ${i + 1} of ${all.length}` : ""}`,
+    })),
+    specs: product.specs_json || [],
     productType: product.type_slug ? { slug: product.type_slug, name: product.type_name } : null,
     related: await relatedService.getRelated(product),
   };
