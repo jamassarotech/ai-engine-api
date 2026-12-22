@@ -7,6 +7,8 @@ const requireStatsKey = require("./middleware/statsAuth");
 const corsMiddleware = require("./middleware/cors");
 const searchRoutes = require("./routes/search.routes");
 const statsRoutes = require("./routes/stats.routes");
+const { loadSession } = require("./middleware/sessionAuth");
+const authRoutes = require("./routes/auth.routes");
 const productRoutes = require("./routes/product.routes");
 
 /**
@@ -40,7 +42,8 @@ app.get("/health", (req, res) => {
 });
 
 // API routes
-app.use("/api", searchRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api", loadSession, searchRoutes);
 app.use("/api", productRoutes);
 app.use("/api/stats", requireStatsKey, statsRoutes);
 
@@ -54,6 +57,12 @@ app.get("/", (req, res) => {
       health: "GET /health",
       search: "POST /api/search",
       searchBySlug: "GET /api/search/:slug",
+      auth: {
+        requestLink: "POST /api/auth/magic-link",
+        verify: "POST /api/auth/verify",
+        me: "GET /api/auth/me",
+        signOut: "POST /api/auth/sign-out",
+      },
       productBySlug: "GET /api/products/:slug",
       stats: {
         cost: "GET /api/stats/cost",
