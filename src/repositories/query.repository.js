@@ -91,15 +91,15 @@ async function findOrCreate(data) {
 }
 
 /**
- * Find query by normalized query string. The row carries `age_hours`, computed by the database:
- * queries.created_at is a TIMESTAMP without time zone, so the app must not compare it to its own clock.
+ * Find query by normalized query string. The row carries `age_hours`, computed by the database from the newest Research Report's generated_at
+ * (falling back to created_at): queries.created_at is a TIMESTAMP without time zone, so the app must not compare it to its own clock.
  * @param {string} normalizedQuery - Normalized query string
  * @returns {Promise<Object|null>} Query object or null
  */
 async function findByNormalizedQuery(normalizedQuery) {
   try {
     const result = await pool.query(
-      `SELECT *, EXTRACT(EPOCH FROM (NOW() - created_at)) / 3600 AS age_hours
+      `SELECT *, EXTRACT(EPOCH FROM (NOW() - COALESCE((SELECT MAX(generated_at) FROM query_results WHERE query_id = queries.id), created_at))) / 3600 AS age_hours
          FROM queries WHERE normalized_query = $1 ORDER BY created_at DESC LIMIT 1`,
       [normalizedQuery]
     );
@@ -119,7 +119,7 @@ async function findByNormalizedQuery(normalizedQuery) {
 async function findBySlug(slug) {
   try {
     const result = await pool.query(
-      `SELECT *, EXTRACT(EPOCH FROM (NOW() - created_at)) / 3600 AS age_hours
+      `SELECT *, EXTRACT(EPOCH FROM (NOW() - COALESCE((SELECT MAX(generated_at) FROM query_results WHERE query_id = queries.id), created_at))) / 3600 AS age_hours
          FROM queries WHERE slug = $1`,
       [slug]
     );

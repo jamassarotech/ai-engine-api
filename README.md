@@ -175,7 +175,8 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 
 Passwordless. All under `/api/auth`; the session token is opaque and sent as `Authorization: Bearer <sessionToken>` (the frontend is on another origin, so no cookies).
 
-- `POST /api/auth/magic-link` `{ email }` returns 202 and emails a single-use link (`<SITE_URL>/auth/verify?token=...`, expires after `LOGIN_TOKEN_TTL_MINUTES`).
+- `POST /api/auth/magic-link` `{ email, returnTo? }` returns 202 and emails a single-use link (`<SITE_URL>/auth/verify?token=...`, expires after `LOGIN_TOKEN_TTL_MINUTES`).
+  - `returnTo` is the page the shopper signed in from. Only a same-site path (starts with a single `/`, no `\`, control characters or `//`, at most 500 characters, not under `/auth`) is accepted; it is added to the link as `&next=<path>` so it works from any tab or browser. Anything else is silently ignored (the link has no `next`). `returnTo` and `next` are redacted from logs.
 - `POST /api/auth/verify` `{ token, anonymousUserId? }` returns `{ sessionToken, user }`; the browser's anonymous userId (UUID v4) has its search history moved onto the account.
 - `GET /api/auth/me` returns `{ user }`; `POST /api/auth/sign-out` ends the session (204).
 - An account's history (`GET /api/users/:userId/searches`, where `:userId` is the account id) and searches made as that account need that account's session.

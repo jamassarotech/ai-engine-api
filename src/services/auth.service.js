@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const config = require("../config");
 const authRepository = require("../repositories/auth.repository");
 const emailProvider = require("../providers/email.provider");
+const { safeReturnPath } = require("../utils/returnPath");
 const { ValidationError, AppError } = require("../utils/errors");
 
 /**
@@ -17,10 +18,14 @@ class UnauthorizedError extends AppError {
   }
 }
 
-async function requestMagicLink(email) {
+async function requestMagicLink(email, returnTo) {
   const token = newToken();
   await authRepository.createLoginToken(hash(token), email, config.loginTokenTtlMinutes);
-  const link = `${config.siteUrl}/auth/verify?token=${encodeURIComponent(token)}`;
+  // The return target travels in the emailed link so it works from any tab or browser; it is never logged.
+  const next = safeReturnPath(returnTo);
+  const link =
+    `${config.siteUrl}/auth/verify?token=${encodeURIComponent(token)}` +
+    (next ? `&next=${encodeURIComponent(next)}` : "");
   await emailProvider.sendEmail({
     to: email,
     subject: "Your Deal Advisor sign-in link",

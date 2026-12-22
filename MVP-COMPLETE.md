@@ -1,4 +1,6 @@
-# 🎉 MVP Backend Implementation Complete!
+# MVP Backend Implementation Complete
+
+> Historical snapshot of the first MVP. Since then the pipeline became an agentic search (a tool-using agent, see "Agentic search" in [README.md](README.md)), so some details below are out of date. The current setup and API are in README.md.
 
 ## ✅ What's Been Built
 
@@ -17,7 +19,7 @@ All 6 phases of the backend MVP are now complete:
 ### Phase 2: Database Layer ✓
 - 4 repositories with full CRUD operations:
   - `query.repository.js` - Manages search queries
-  - `result.repository.js` - Manages AI analysis results
+  - `result.repository.js` - Manages Research Report results
   - `source.repository.js` - Manages YouTube/Reddit sources
   - `log.repository.js` - Tracks analytics and performance
 - Transaction support for bulk operations
@@ -36,7 +38,7 @@ All 6 phases of the backend MVP are now complete:
 ### Phase 4: AI Integration ✓
 - `openai.provider.js` - OpenAI GPT-4o with structured outputs
   - Uses zodResponseFormat for guaranteed schema compliance
-  - Analyzes sources and generates buying advice
+  - Writes Research Reports from gathered sources
   - Tracks token usage and costs
 - Zod schemas for AI responses (pros, cons, warnings, quotes)
 - Test scripts with mock/real data
@@ -44,9 +46,9 @@ All 6 phases of the backend MVP are now complete:
 ### Phase 5: Services Layer ✓
 - `normalization.service.js` - Query processing and type detection
 - `cache.service.js` - Cache lookup with age-based validation
-- `analysis.service.js` - Source fetching + AI orchestration
+- `agent.service.js` - Tool-using agent: plans the research, searches YouTube and Reddit, looks up Offers, writes the report and verifies its claims
 - `search.service.js` - Main search orchestration
-- Complete flow: validate → normalize → cache → fetch → analyze → store → log
+- Complete flow: validate → normalize → cache → agent (search, look up Offers, write, verify) → store → log
 
 ### Phase 6: API Layer ✓ (JUST COMPLETED!)
 - `search.controller.js` - Request handling and validation
@@ -100,7 +102,7 @@ ai-engine-api/
 │   ├── services/                 # Business logic (4 files)
 │   │   ├── normalization.service.js
 │   │   ├── cache.service.js
-│   │   ├── analysis.service.js
+│   │   ├── agent.service.js
 │   │   └── search.service.js
 │   ├── controllers/              # Request handlers
 │   │   └── search.controller.js
@@ -226,7 +228,7 @@ Execute a search query.
     "tokens_used": 1250
   },
   "summary": {
-    "title": "LG C4 OLED TV Analysis",
+    "title": "LG C4 OLED TV Research Report",
     "verdict": "The LG C4 is worth it if..."
   },
   "pros": [...],
@@ -261,10 +263,10 @@ API information and available endpoints.
 2. **Normalizes query** (lowercase, trim, clean)
 3. **Detects query type** (product, comparison, best, troubleshooting, general)
 4. **Checks cache** - returns cached result if valid (< 24h old)
-5. **Fetches sources** in parallel:
-   - YouTube videos (5 results)
-   - Reddit posts + comments (5 posts, top 3 comments each)
-6. **Generates AI analysis** using OpenAI GPT-4o:
+5. **Runs the search agent** (OpenAI tool calling, capped by `AGENT_MAX_STEPS` and `AGENT_MAX_SPEND_USD`), which chooses its own tool calls:
+   - `search_youtube` and `search_reddit` for sources
+   - `resolve_product` and `lookup_offers` for Products, Vendors and Offers
+6. **Writes the Research Report** using OpenAI, then checks every claim against the gathered evidence:
    - Summary with verdict
    - Pros with source citations
    - Cons with source citations
@@ -326,7 +328,7 @@ All configuration is in `.env`:
 ✅ SEO-friendly slugs
 ✅ Cache system
 ✅ Multi-source data fetching
-✅ AI-powered analysis
+✅ AI-powered agentic search
 
 ## 🚧 Known Limitations (MVP)
 
@@ -355,7 +357,7 @@ You now have a fully functional AI-powered buying research search engine backend
 - ✅ Cache system
 - ✅ YouTube integration
 - ✅ Reddit integration
-- ✅ OpenAI analysis
+- ✅ Agentic search (OpenAI)
 - ✅ Database models
 - ✅ Analytics tracking
 
