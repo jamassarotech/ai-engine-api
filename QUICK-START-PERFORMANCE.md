@@ -1,5 +1,7 @@
 # Quick Start - Performance Optimizations + Cache Bug Fix
 
+> Written for the first MVP. Searches now run through a tool-using agent (see "Agentic search" in [README.md](README.md)), which has its own caps (`AGENT_MAX_STEPS`, `AGENT_MAX_SPEND_USD`) and whose timing differs from the figures below; the source-fetching settings here still apply to its YouTube and Reddit tools.
+
 ## What Changed?
 
 Your API had two critical issues:
@@ -103,7 +105,7 @@ SOURCE_CONTENT_MAX_LENGTH=1000
 2. [src/repositories/source.repository.js](src/repositories/source.repository.js) - Optimized bulk insert
 3. [src/config/index.js](src/config/index.js) - New performance settings
 4. [src/db/connection.js](src/db/connection.js) - Better connection pooling
-5. [src/services/analysis.service.js](src/services/analysis.service.js) - Use config values
+5. [src/services/agent.service.js](src/services/agent.service.js) - The search agent; source limits come from config
 6. [src/providers/openai.provider.js](src/providers/openai.provider.js) - Reduced content length
 7. [src/providers/youtube.provider.js](src/providers/youtube.provider.js) - Use config values
 

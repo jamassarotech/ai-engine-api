@@ -17,6 +17,8 @@ const parse = (schema, body) => {
 
 const requestSchema = z.object({
   email: z.string().trim().toLowerCase().max(320).pipe(z.email("A valid email is required")),
+  // Unvalidated here on purpose: an unacceptable return target is ignored, not an error
+  returnTo: z.unknown().optional(),
 });
 
 const verifySchema = z.object({
@@ -27,9 +29,9 @@ const verifySchema = z.object({
 async function requestLink(req, res, next) {
   try {
     perIp.hit(req.ip);
-    const { email } = parse(requestSchema, req.body);
+    const { email, returnTo } = parse(requestSchema, req.body);
     perEmail.hit(email);
-    await authService.requestMagicLink(email);
+    await authService.requestMagicLink(email, returnTo);
     // Same answer whether or not the email has an account.
     res.status(202).json({ message: "If that address can sign in, a link is on its way" });
   } catch (err) {
