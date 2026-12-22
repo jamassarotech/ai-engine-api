@@ -7,7 +7,6 @@ const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
 const logger = require("../utils/logger");
 const clock = require("../utils/clock");
-const config = require("../config");
 
 /**
  * Product Service
