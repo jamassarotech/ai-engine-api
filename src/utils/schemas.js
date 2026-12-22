@@ -65,6 +65,7 @@ const productPickSchema = z.object({
     .string()
     .nullable()
     .describe('Manufacturer of the product (e.g., "LG", "Apple"), or null if unknown'),
+  // The AI output contract: keep in step with the Category migrations and TYPE_KEYWORDS (classification.service.js)
   category: z
     .enum(["tvs", "tech", "video-games"])
     .nullable()

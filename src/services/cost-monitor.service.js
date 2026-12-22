@@ -1,3 +1,4 @@
+const { safeErrorText } = require("../utils/safe-error");
 const logRepository = require("../repositories/log.repository");
 const logger = require("../utils/logger");
 const config = require("../config");
@@ -252,7 +253,7 @@ async function recordBackgroundSpend(label, spend, { latencyMs = null, errorMess
     tokens_input: spend.tokensInput,
     tokens_output: spend.tokensOutput,
     ai_cost: spend.cost,
-    error_message: errorMessage,
+    error_message: errorMessage ? safeErrorText(errorMessage) : null,
   });
 }
 

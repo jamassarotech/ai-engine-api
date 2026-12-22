@@ -1,0 +1,41 @@
+{
+ "_comment": "Shared by ai-engine-api (tests/api/auth.test.js) and spa-engine-ai (scripts/check-return-path.mjs). Keep the two copies identical.",
+ "reject": [
+  "/%2f%2fevil.com",
+  "/%2F%2Fevil.com",
+  "/%5cevil.com",
+  "/%5Cevil.com",
+  "/%09/evil.com",
+  "/%0a/evil.com",
+  "/.//evil.com",
+  "/a/..//evil.com",
+  "//evil.com",
+  "/\\evil.com",
+  "javascript:alert(1)",
+  "https://evil.com",
+  "http://evil.com/x",
+  "/a\nb",
+  "/a\u0000b",
+  "/a\tb",
+  "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "/AUTH/x",
+  "/Auth/signin",
+  "/auth",
+  "/auth?x=1",
+  "/./auth/signin",
+  "/../auth/signin",
+  "/%2e%2e/auth/signin",
+  "products/x",
+  "",
+  "/\\\\evil.com",
+  42
+ ],
+ "accept": [
+  "/",
+  "/products/oled-tv?tab=offers",
+  "/categories/tvs?brand=lg#top",
+  "/q/is-lg-c4-worth-it",
+  "/authors/jane",
+  "/search?q=a%2Fb"
+ ]
+}

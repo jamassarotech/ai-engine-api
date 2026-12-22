@@ -1,3 +1,4 @@
+const { safeErrorText } = require("../utils/safe-error");
 const normalizationService = require("./normalization.service");
 const cacheService = require("./cache.service");
 const agentService = require("./agent.service");
@@ -126,7 +127,7 @@ async function executeSearch(rawQuery, options = {}) {
 
     return await formatFreshResponse(storedResult, analysisResult);
   } catch (error) {
-    errorMessage = error.message;
+    errorMessage = safeErrorText(error);
     const latency = Date.now() - startTime;
 
     logger.error("Search failed", {
