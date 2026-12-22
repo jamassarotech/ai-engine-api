@@ -7,6 +7,7 @@ const classificationService = require("./classification.service");
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
 const logger = require("../utils/logger");
+const clock = require("../utils/clock");
 
 /**
  * Product Service
@@ -15,7 +16,10 @@ const logger = require("../utils/logger");
 
 const AVAILABILITY_RANK = { in_stock: 0, preorder: 1, out_of_stock: 2 };
 
+const HOUR_MS = 3600 * 1000;
+
 function formatOffer(row) {
+  const lastChecked = new Date(row.last_checked_at);
   return {
     vendor: row.vendor,
     price: row.price,
@@ -23,7 +27,9 @@ function formatOffer(row) {
     availability: row.availability,
     url: row.url,
     isAffiliate: row.is_affiliate,
-    lastCheckedAt: new Date(row.last_checked_at).toISOString(),
+    lastCheckedAt: lastChecked.toISOString(),
+    // Offers older than 24 hours must never be presented as current
+    isStale: clock.now().getTime() - lastChecked.getTime() > config.offerStaleAfterHours * HOUR_MS,
   };
 }
 
@@ -37,6 +43,7 @@ async function resolveProduct(rec, queryText) {
 }
 
 async function formatProduct(product, extra = {}) {
+  await productRepository.markViewed(product.id, clock.now());
   const offers = await productRepository.findOffers(product.id);
   return {
     slug: product.slug,
@@ -113,14 +120,14 @@ async function proposeMatches(product, listings) {
  * One Offer (the cheapest) per Vendor.
  * @returns {Promise<Object>} the Product row, with any identifiers just learned
  */
-async function refreshOffers(initialProduct) {
+async function checkOffers(initialProduct) {
   let found = [];
   try {
     found = await shoppingProvider.searchOffers(initialProduct.name);
   } catch (error) {
     // Keep the previous Offers rather than wiping them on an outage.
     logger.warn("Offers lookup failed", { product: initialProduct.slug, error: error.message });
-    return initialProduct;
+    return { product: initialProduct, ok: false };
   }
 
   const product = await learnIdentifiers(initialProduct, found);
@@ -154,9 +161,55 @@ async function refreshOffers(initialProduct) {
         AVAILABILITY_RANK[offer.availability] < AVAILABILITY_RANK[current.availability]);
     if (better) cheapestByVendor.set(offer.vendor, offer);
   }
-  await productRepository.replaceOffers(product.id, [...cheapestByVendor.values()]);
+  await productRepository.replaceOffers(product.id, [...cheapestByVendor.values()], clock.now());
   await productRepository.replaceUncertainMatches(product.id, uncertain);
-  return product;
+  return { product, ok: true };
+}
+
+/** Check Offers and return the Product row (with any identifiers just learned). */
+async function refreshOffers(product) {
+  return (await checkOffers(product)).product;
+}
+
+/**
+ * Background job: re-check the Offers of Products viewed within the viewed window.
+ * Triggered by the in-process timer (server.js) or POST /api/admin/refresh-offers.
+ * One Product failing never stops the run.
+ * @returns {Promise<{considered: number, refreshed: number, failed: number}>}
+ */
+async function refreshViewedProducts() {
+  const viewedSince = new Date(clock.now().getTime() - config.offerRefreshViewWindowHours * HOUR_MS);
+  const products = await productRepository.findRefreshable(viewedSince, config.offerRefreshMaxProducts);
+  let refreshed = 0;
+  let failed = 0;
+  for (const product of products) {
+    try {
+      if ((await checkOffers(product)).ok) refreshed += 1;
+      else failed += 1;
+    } catch (error) {
+      failed += 1;
+      logger.error("Offer refresh failed", { product: product.slug, error: error.message });
+    }
+  }
+  logger.info("Offer refresh run finished", { considered: products.length, refreshed, failed });
+  return { considered: products.length, refreshed, failed };
+}
+
+async function getPriceHistory(slug) {
+  const product = await productRepository.findBySlug(slug);
+  if (!product) throw new NotFoundError("Product not found");
+  const rows = await productRepository.findPriceHistory(product.id);
+  return {
+    slug: product.slug,
+    name: product.name,
+    points: rows.map((r) => ({
+      vendor: r.vendor,
+      price: r.price,
+      currency: r.currency,
+      availability: r.availability,
+      checkedAt: new Date(r.checked_at).toISOString(),
+    })),
+  };
 }
 
 function recommendationExtra(rec) {
@@ -200,4 +253,10 @@ async function getProductBySlug(slug) {
   return formatProduct(product, extra);
 }
 
-module.exports = { resolveProductsWithOffers, getProductsForRecommendations, getProductBySlug };
+module.exports = {
+  resolveProductsWithOffers,
+  getProductsForRecommendations,
+  getProductBySlug,
+  refreshViewedProducts,
+  getPriceHistory,
+};

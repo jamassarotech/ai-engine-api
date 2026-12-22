@@ -54,6 +54,11 @@ const config = {
     .split(",")
     .map((o) => o.trim().replace(/\/+$/, ""))
     .filter(Boolean),
+  // Offer freshness and background refresh (stale after N hours; viewed window; per-run cap; timer interval, 0 = off)
+  offerStaleAfterHours: parseFloat(process.env.OFFER_STALE_AFTER_HOURS || "24"),
+  offerRefreshViewWindowHours: parseFloat(process.env.OFFER_REFRESH_VIEW_WINDOW_HOURS || "168"),
+  offerRefreshMaxProducts: parseInt(process.env.OFFER_REFRESH_MAX_PRODUCTS || "50", 10),
+  offerRefreshIntervalMinutes: parseFloat(process.env.OFFER_REFRESH_INTERVAL_MINUTES || "60"),
   // Bearer credential required by /api/stats/*; when empty, stats endpoints refuse everyone
   statsApiKey: process.env.STATS_API_KEY || "",
 

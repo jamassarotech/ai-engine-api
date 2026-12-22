@@ -143,6 +143,14 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 - To add another outside service (aggregator, feeds): add a fake file, one line in `tests/support/outside-services.js` and one `jest.mock` line in `tests/support/setup-after-env.js`. Existing tests are unaffected.
 - The old `npm run test:*` scripts in `tests/` are manual and call live APIs.
 
+### Offer freshness and background refresh
+
+- Every Offer carries `lastCheckedAt` and `isStale` (older than `OFFER_STALE_AFTER_HOURS`, default 24).
+- Serving a Product page or a Research Report marks its Products as viewed. Only Products viewed within `OFFER_REFRESH_VIEW_WINDOW_HOURS` (default 168) are refreshed; each refresh appends a price-history point per Offer.
+- The refresh runs from an in-process timer every `OFFER_REFRESH_INTERVAL_MINUTES` (default 60, `0` disables; suits a single Railway instance) and on demand with `POST /api/admin/refresh-offers` and `Authorization: Bearer <STATS_API_KEY>` (returns `{considered, refreshed, failed}`), e.g. from a Railway cron service if you scale out.
+- `GET /api/products/:slug/price-history` returns `{slug, name, points: [{vendor, price, currency, availability, checkedAt}]}`, oldest first.
+- Time is read through `src/utils/clock.js`; tests set it with `clock.setNow(...)` (reset before each test).
+
 ## Accounts (magic-link sign-in)
 
 Passwordless. All under `/api/auth`; the session token is opaque and sent as `Authorization: Bearer <sessionToken>` (the frontend is on another origin, so no cookies).

@@ -62,8 +62,9 @@ async function findBySlug(slug) {
  * Replace a Product's Offers with a freshly checked set
  * @param {number} productId
  * @param {Array<{vendor, price, currency, availability, url}>} offers - one per Vendor
+ * @param {Date} checkedAt - time of this check; also becomes a price-history point per Offer
  */
-async function replaceOffers(productId, offers) {
+async function replaceOffers(productId, offers, checkedAt) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -77,8 +78,13 @@ async function replaceOffers(productId, offers) {
       );
       await client.query(
         `INSERT INTO offers (product_id, vendor_id, price, currency, availability, url, last_checked_at)
-         VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-        [productId, vendor.rows[0].id, offer.price, offer.currency, offer.availability, offer.url],
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [productId, vendor.rows[0].id, offer.price, offer.currency, offer.availability, offer.url, checkedAt],
+      );
+      await client.query(
+        `INSERT INTO price_history (product_id, vendor_id, price, currency, availability, checked_at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [productId, vendor.rows[0].id, offer.price, offer.currency, offer.availability, checkedAt],
       );
     }
     await client.query("COMMIT");
@@ -112,6 +118,59 @@ async function findOffers(productId) {
     throw new DatabaseError("Failed to find offers", error);
   }
 }
+
+/**
+ * Record that a Product was viewed (makes it eligible for background refresh)
+ */
+async function markViewed(productId, at) {
+  try {
+    await pool.query("UPDATE products SET last_viewed_at = $2 WHERE id = $1", [productId, at]);
+  } catch (error) {
+    logger.error("Failed to mark product viewed", { error: error.message, productId });
+    throw new DatabaseError("Failed to mark product viewed", error);
+  }
+}
+
+/**
+ * Products viewed since `viewedSince`, the least recently checked first
+ * @returns {Promise<Array>} Product rows
+ */
+async function findRefreshable(viewedSince, limit) {
+  try {
+    const result = await pool.query(
+      `SELECT p.*
+       FROM products p
+       WHERE p.last_viewed_at >= $1
+       ORDER BY (SELECT MIN(o.last_checked_at) FROM offers o WHERE o.product_id = p.id) ASC NULLS FIRST, p.id ASC
+       LIMIT $2`,
+      [viewedSince, limit],
+    );
+    return result.rows;
+  } catch (error) {
+    logger.error("Failed to find refreshable products", { error: error.message });
+    throw new DatabaseError("Failed to find refreshable products", error);
+  }
+}
+
+/**
+ * Price history for a Product, oldest first
+ */
+async function findPriceHistory(productId) {
+  try {
+    const result = await pool.query(
+      `SELECT v.name AS vendor, h.price::float AS price, h.currency, h.availability, h.checked_at
+       FROM price_history h JOIN vendors v ON v.id = h.vendor_id
+       WHERE h.product_id = $1
+       ORDER BY h.checked_at ASC, h.id ASC`,
+      [productId],
+    );
+    return result.rows;
+  } catch (error) {
+    logger.error("Failed to find price history", { error: error.message, productId });
+    throw new DatabaseError("Failed to find price history", error);
+  }
+}
+
 
 /**
  * Store the identifiers (model number, GTIN) learned for a Product
@@ -181,6 +240,9 @@ module.exports = {
   findBySlug,
   replaceOffers,
   findOffers,
+  markViewed,
+  findRefreshable,
+  findPriceHistory,
   setIdentifiers,
   replaceUncertainMatches,
   findUncertainMatches,

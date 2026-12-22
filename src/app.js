@@ -11,6 +11,7 @@ const { loadSession } = require("./middleware/sessionAuth");
 const authRoutes = require("./routes/auth.routes");
 const productRoutes = require("./routes/product.routes");
 const categoryRoutes = require("./routes/category.routes");
+const productController = require("./controllers/product.controller");
 
 /**
  * Express App Setup
@@ -48,6 +49,7 @@ app.use("/api", loadSession, searchRoutes);
 app.use("/api", productRoutes);
 app.use("/api", categoryRoutes);
 app.use("/api/stats", requireStatsKey, statsRoutes);
+app.post("/api/admin/refresh-offers", requireStatsKey, productController.refreshOffers);
 
 // Root endpoint
 app.get("/", (req, res) => {
@@ -68,6 +70,8 @@ app.get("/", (req, res) => {
       productBySlug: "GET /api/products/:slug",
       categories: "GET /api/categories",
       categoryBySlug: "GET /api/categories/:slug",
+      priceHistory: "GET /api/products/:slug/price-history",
+      refreshOffers: "POST /api/admin/refresh-offers",
       stats: {
         cost: "GET /api/stats/cost",
         budget: "GET /api/stats/budget",
