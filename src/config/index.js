@@ -27,7 +27,7 @@ const config = {
   googleSearchApiKey: process.env.GOOGLE_SEARCH_API_KEY || "",
   googleSearchEngineId: process.env.GOOGLE_SEARCH_ENGINE_ID || "",
 
-  // Product matching: the agent's proposed listing matches below this confidence (0-1) are left out
+  // Product matching: the agent's proposed Offer matches below this confidence (0-1) are left out
   matchConfidenceThreshold: parseFloat(process.env.MATCH_CONFIDENCE_THRESHOLD || "0.8"),
 
   // Agentic search: each search is capped in tool-using steps and in AI spend (USD)

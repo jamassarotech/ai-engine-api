@@ -22,7 +22,7 @@ router.get("/queries", statsController.getTopQueries);
 // GET /api/stats/errors - Get error logs
 router.get("/errors", statsController.getErrors);
 
-// GET /api/stats/uncertain-matches - Listings left out of Product pages for low match confidence
+// GET /api/stats/uncertain-matches - Offers left out of Product pages for low match confidence
 router.get("/uncertain-matches", statsController.getUncertainMatches);
 
 module.exports = router;

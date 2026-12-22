@@ -127,7 +127,7 @@ async function runSearchAgent({ query, queryType, spend, onProgress }) {
       reddit: all.filter((s) => s.source_type === "reddit").length,
     });
   };
-  const listing = (found) => {
+  const resultsText = (found) => {
     const urls = sourceList().map((s) => s.url);
     return found.length === 0
       ? "No results."
@@ -138,12 +138,12 @@ async function runSearchAgent({ query, queryType, spend, onProgress }) {
     async search_youtube({ query: q }) {
       const found = await youtubeProvider.search(q, config.maxYoutubeResults || 8);
       addSources(found);
-      return { text: listing(found), summary: `${found.length} videos` };
+      return { text: resultsText(found), summary: `${found.length} videos` };
     },
     async search_reddit({ query: q }) {
       const found = await redditProvider.search(q, config.maxRedditResults || 5);
       addSources(found);
-      return { text: listing(found), summary: `${found.length} Reddit posts` };
+      return { text: resultsText(found), summary: `${found.length} Reddit posts` };
     },
     async resolve_product({ name }) {
       const product = await productService.findProductByName({ name }, query);

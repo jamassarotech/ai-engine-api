@@ -78,19 +78,19 @@ function mostCommon(values) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 }
 
-/** True when every word of the Product name appears in the listing title. */
-function titleMentionsProduct(product, listing) {
-  const title = new Set(normalizeModelName(listing.title).split(" "));
+/** True when every word of the Product name appears in the offer title. */
+function titleMentionsProduct(product, offer) {
+  const title = new Set(normalizeModelName(offer.title).split(" "));
   return product.normalized_name.split(" ").every((word) => title.has(word));
 }
 
 /**
- * A Product learns its model number / GTIN from the listings that carry identifiers and
+ * A Product learns its model number / GTIN from the offers that carry identifiers and
  * whose title mentions it. Identifiers already stored are never replaced.
  */
-async function learnIdentifiers(product, listings) {
+async function learnIdentifiers(product, offers) {
   if (product.model_number && product.gtin) return product;
-  const anchors = listings.filter((l) => (l.modelNumber || l.gtin) && titleMentionsProduct(product, l));
+  const anchors = offers.filter((l) => (l.modelNumber || l.gtin) && titleMentionsProduct(product, l));
   const modelNumber = product.model_number ? null : mostCommon(anchors.map((l) => cleanIdentifier(l.modelNumber)).filter(Boolean));
   const gtin = product.gtin ? null : mostCommon(anchors.map((l) => cleanIdentifier(l.gtin)).filter(Boolean));
   if (!modelNumber && !gtin) return product;
@@ -98,48 +98,48 @@ async function learnIdentifiers(product, listings) {
 }
 
 /**
- * Identifier verdict for a listing: "match", "mismatch", or "unknown" when the listing and
+ * Identifier verdict for a offer: "match", "mismatch", or "unknown" when the offer and
  * the Product share no identifier type. GTIN is checked first, then model number.
  */
-function matchByIdentifier(product, listing) {
-  const gtin = cleanIdentifier(listing.gtin);
-  const model = cleanIdentifier(listing.modelNumber);
+function matchByIdentifier(product, offer) {
+  const gtin = cleanIdentifier(offer.gtin);
+  const model = cleanIdentifier(offer.modelNumber);
   if (gtin && product.gtin) return gtin === product.gtin ? "match" : "mismatch";
   if (model && product.model_number) return model === product.model_number ? "match" : "mismatch";
   return "unknown";
 }
 
 /**
- * Ask the agent about listings that identifiers could not settle.
- * @returns {Promise<Array<{listing, confidence: number|null, reason: string}>>} verdict per listing
+ * Ask the agent about offers that identifiers could not settle.
+ * @returns {Promise<Array<{offer, confidence: number|null, reason: string}>>} verdict per offer
  */
-async function proposeMatches(product, listings, hooks = {}) {
+async function proposeMatches(product, offers, hooks = {}) {
   let proposals = null;
   // A spend limit (per-search cap, daily or monthly budget) leaves the Offers undecided, not guessed.
   if (hooks.canSpend && !(await hooks.canSpend())) {
-    return listings.map((listing) => ({ listing, confidence: null, reason: "spend_limit" }));
+    return offers.map((offer) => ({ offer, confidence: null, reason: "spend_limit" }));
   }
   try {
     proposals = await openaiProvider.matchOffers(
       { name: product.name, modelNumber: product.model_number },
-      listings,
+      offers,
       { onUsage: hooks.onUsage },
     );
   } catch (error) {
     logger.warn("Match proposal failed", { product: product.slug, error: error.message });
     if (hooks.onFailure) hooks.onFailure({ tool: "match_offers", product: product.slug, error: error.message });
   }
-  return listings.map((listing, index) => {
-    if (!proposals) return { listing, confidence: null, reason: "agent_unavailable" };
+  return offers.map((offer, index) => {
+    if (!proposals) return { offer, confidence: null, reason: "agent_unavailable" };
     const proposal = proposals.find((p) => p.index === index);
-    return { listing, confidence: proposal ? proposal.confidence : null, reason: "low_confidence" };
+    return { offer, confidence: proposal ? proposal.confidence : null, reason: "low_confidence" };
   });
 }
 
 /**
- * Fetch fresh Offers for a Product. Listings are matched to the Product by model number or
- * GTIN first; listings with neither are accepted only when the agent's confidence reaches
- * the configured threshold. Uncertain listings are left out and recorded for review.
+ * Fetch fresh Offers for a Product. Offers are matched to the Product by model number or
+ * GTIN first; offers with neither are accepted only when the agent's confidence reaches
+ * the configured threshold. Uncertain offers are left out and recorded for review.
  * One Offer (the cheapest) per Vendor.
  * @param {Object} [hooks] - `onUsage(usage)` receives the AI spend of the matching call;
  *   `canSpend()` is asked before every matching call: false skips it and leaves those Offers out;
@@ -160,10 +160,10 @@ async function checkOffers(initialProduct, hooks = {}) {
   const product = await learnIdentifiers(initialProduct, found);
   const accepted = [];
   const undecided = [];
-  for (const listing of found) {
-    const verdict = matchByIdentifier(product, listing);
-    if (verdict === "match") accepted.push(listing);
-    else if (verdict === "unknown") undecided.push(listing);
+  for (const offer of found) {
+    const verdict = matchByIdentifier(product, offer);
+    if (verdict === "match") accepted.push(offer);
+    else if (verdict === "unknown") undecided.push(offer);
   }
 
   const uncertain = [];
@@ -171,9 +171,9 @@ async function checkOffers(initialProduct, hooks = {}) {
     const threshold = config.matchConfidenceThreshold;
     for (const verdict of await proposeMatches(product, undecided, hooks)) {
       if (verdict.confidence !== null && verdict.confidence >= threshold) {
-        accepted.push(verdict.listing);
+        accepted.push(verdict.offer);
       } else {
-        uncertain.push({ ...verdict.listing, confidence: verdict.confidence, reason: verdict.reason });
+        uncertain.push({ ...verdict.offer, confidence: verdict.confidence, reason: verdict.reason });
       }
     }
   }
