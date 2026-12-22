@@ -66,7 +66,7 @@ const config = {
   offerRefreshViewWindowHours: parseFloat(process.env.OFFER_REFRESH_VIEW_WINDOW_HOURS || "168"),
   offerRefreshMaxProducts: parseInt(process.env.OFFER_REFRESH_MAX_PRODUCTS || "50", 10),
   offerRefreshIntervalMinutes: parseFloat(process.env.OFFER_REFRESH_INTERVAL_MINUTES || "60"),
-  // Tech Radar ingestion (ADR 0002): approved portal list file, timer interval (0 = off), items read per portal per run
+  // Tech Radar ingestion (ADR 0002): approved Radar Source list file (RADAR_PORTALS_FILE, vocabulary exception), timer interval (0 = off), items read per Source per run
   radarPortalsFile: process.env.RADAR_PORTALS_FILE || require("path").join(__dirname, "radar-portals.json"),
   radarIngestIntervalMinutes: parseFloat(process.env.RADAR_INGEST_INTERVAL_MINUTES || "60"),
   // Radar duplicate merging: items in the same Category within this window are compared by title

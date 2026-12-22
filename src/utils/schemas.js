@@ -45,9 +45,9 @@ const summarySchema = z.object({
   verdict: z.string().describe("1-2 sentence recommendation or conclusion"),
 });
 
-// Recommendation schema (for AI generation)
+// A Product the report picks (for AI generation; the model's output key stays "recommendations")
 // Note: Products and Offers are resolved after analysis, not by AI
-const recommendationSchema = z.object({
+const productPickSchema = z.object({
   name: z
     .string()
     .describe(
@@ -84,7 +84,7 @@ const aiAnalysisSchema = z.object({
     .array(warningSchema)
     .describe("Array of warnings or important considerations"),
   recommendations: z
-    .array(recommendationSchema)
+    .array(productPickSchema)
     .describe(
       "Array of specific product recommendations (empty if query is not product-related)",
     ),
@@ -125,7 +125,7 @@ const claimVerdictSchema = z.object({
  * @typedef {z.infer<typeof warningSchema>} Warning
  * @typedef {z.infer<typeof quoteSchema>} Quote
  * @typedef {z.infer<typeof summarySchema>} Summary
- * @typedef {z.infer<typeof recommendationSchema>} Recommendation
+ * @typedef {z.infer<typeof productPickSchema>} ProductPick
  * @typedef {z.infer<typeof aiAnalysisSchema>} AIAnalysis
  */
 
@@ -135,7 +135,7 @@ module.exports = {
   warningSchema,
   quoteSchema,
   summarySchema,
-  recommendationSchema,
+  productPickSchema,
   aiAnalysisSchema,
   offerMatchSchema,
   claimVerdictSchema,

@@ -4,7 +4,7 @@ const { ProviderError } = require("../utils/errors");
 const { normalizeFeed } = require("./feed.normalize");
 
 /**
- * Feed provider: reads an approved portal's RSS/Atom feed. It fetches the feed URL only;
+ * Feed provider: reads an approved Radar Source's RSS/Atom feed. It fetches the feed URL only;
  * it never scrapes pages or follows item links.
  * Redirects are followed only within the feed's own host and the Source's approved domains,
  * over http(s), so a feed cannot bounce the server to an internal or unapproved address.

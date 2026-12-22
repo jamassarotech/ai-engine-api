@@ -37,7 +37,7 @@ async function findByUser(userId) {
     "list tracked products",
     `SELECT p.slug, p.name, t.created_at
      FROM tracked_products t JOIN products p ON p.id = t.product_id
-     WHERE t.user_id = $1 ORDER BY t.created_at DESC, p.name ASC`,
+     WHERE t.user_id = $1 ORDER BY t.created_at DESC, t.id DESC`,
     [userId],
   );
   return result.rows;
@@ -75,7 +75,7 @@ async function findActivity(userId, limit) {
   const result = await run(
     "find price activity",
     `SELECT * FROM (
-       SELECT p.slug, p.name, v.name AS vendor, h.currency, h.checked_at,
+       SELECT h.id, p.slug, p.name, v.name AS vendor, h.currency, h.checked_at,
               h.price::float AS price,
               LAG(h.price) OVER (PARTITION BY h.product_id, h.vendor_id ORDER BY h.checked_at, h.id)::float AS previous_price,
               t.created_at AS tracked_at
@@ -85,8 +85,8 @@ async function findActivity(userId, limit) {
        JOIN vendors v ON v.id = h.vendor_id
        WHERE t.user_id = $1
      ) x
-     WHERE previous_price IS NOT NULL AND price <> previous_price AND checked_at >= tracked_at
-     ORDER BY checked_at DESC, slug ASC, vendor ASC
+     WHERE previous_price IS NOT NULL AND price <> previous_price AND checked_at > tracked_at
+     ORDER BY checked_at DESC, id DESC
      LIMIT $2`,
     [userId, limit],
   );

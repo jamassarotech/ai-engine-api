@@ -89,7 +89,7 @@ async function findDuplicate(item, source, categoryId, hooks) {
     windowHours: config.radarMergeWindowHours,
   });
   const ranked = candidates
-    .filter((c) => !c.portals.includes(source.name))
+    .filter((c) => !c.source_names.includes(source.name))
     .map((c) => ({ c, score: titleOverlap(item.title, c.title) }))
     .filter((x) => x.score >= config.radarMergeMinOverlap)
     .sort((a, b) => b.score - a.score);

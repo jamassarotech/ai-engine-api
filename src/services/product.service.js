@@ -41,12 +41,12 @@ function formatOffer(row) {
   };
 }
 
-async function resolveProduct(rec, queryText) {
+async function resolveProduct(pick, queryText) {
   return productRepository.upsert({
-    name: rec.name,
-    normalizedName: normalizeModelName(rec.name),
-    slug: generateSlug(rec.name),
-    ...(await classificationService.classify(rec, queryText)),
+    name: pick.name,
+    normalizedName: normalizeModelName(pick.name),
+    slug: generateSlug(pick.name),
+    ...(await classificationService.classify(pick, queryText)),
   });
 }
 
@@ -271,19 +271,19 @@ async function getPriceHistory(slug) {
   };
 }
 
-function recommendationExtra(rec) {
-  return { summary: rec.summary, score: rec.score };
+function productPickExtra(pick) {
+  return { summary: pick.summary, score: pick.score };
 }
 
 /**
  * After a fresh analysis: resolve each recommended Product, fetch and store its Offers.
  * @returns {Promise<Array>} Products with Offers
  */
-async function resolveProductsWithOffers(recommendations = [], queryText = "", hooks = {}) {
+async function resolveProductsWithOffers(picks = [], queryText = "", hooks = {}) {
   return Promise.all(
-    recommendations.map(async (rec) => {
-      const refreshed = await lookupOffers(rec, queryText, hooks);
-      return formatProduct(refreshed, recommendationExtra(rec), hooks.evidence);
+    picks.map(async (pick) => {
+      const refreshed = await lookupOffers(pick, queryText, hooks);
+      return formatProduct(refreshed, productPickExtra(pick), hooks.evidence);
     }),
   );
 }
@@ -293,16 +293,16 @@ async function resolveProductsWithOffers(recommendations = [], queryText = "", h
  * by the caller) a Product's Offers are fetched once, however often it is asked for.
  * @returns {Promise<Object>} the refreshed Product row
  */
-async function lookupOffers(rec, queryText = "", hooks = {}) {
-  const product = await resolveProduct(rec, queryText);
+async function lookupOffers(pick, queryText = "", hooks = {}) {
+  const product = await resolveProduct(pick, queryText);
   if (!hooks.refreshed) return refreshOffers(product, hooks);
   if (!hooks.refreshed.has(product.slug)) hooks.refreshed.set(product.slug, refreshOffers(product, hooks));
   return hooks.refreshed.get(product.slug);
 }
 
 /** A Product by name (created if new) with the Offers already stored; no aggregator call. */
-async function findProductByName(rec, queryText = "") {
-  return formatProduct(await resolveProduct(rec, queryText));
+async function findProductByName(pick, queryText = "") {
+  return formatProduct(await resolveProduct(pick, queryText));
 }
 
 /** A Product row with its Offers, in the API shape. */
@@ -313,11 +313,11 @@ async function describeProduct(product) {
 /**
  * For a cached report: the Products with their stored Offers (no aggregator call).
  */
-async function getProductsForRecommendations(recommendations = [], queryText = "", evidence = null) {
+async function getProductsForReport(picks = [], queryText = "", evidence = null) {
   return Promise.all(
-    recommendations.map(async (rec) => {
-      const product = await resolveProduct(rec, queryText);
-      return formatProduct(product, recommendationExtra(rec), evidence);
+    picks.map(async (pick) => {
+      const product = await resolveProduct(pick, queryText);
+      return formatProduct(product, productPickExtra(pick), evidence);
     }),
   );
 }
@@ -338,7 +338,7 @@ module.exports = {
   lookupOffers,
   findProductByName,
   describeProduct,
-  getProductsForRecommendations,
+  getProductsForReport,
   getProductBySlug,
   refreshViewedProducts,
   getPriceHistory,

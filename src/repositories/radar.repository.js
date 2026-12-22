@@ -125,7 +125,7 @@ function findMergeCandidates({ categoryId, publishedAt, windowHours }) {
   return wrap("Failed to find Radar merge candidates", async () =>
     (await pool.query(
       `SELECT r.id, r.title, r.summary,
-              COALESCE((SELECT array_agg(s.portal) FROM radar_entry_sources s WHERE s.entry_id = r.id), '{}') AS portals
+              COALESCE((SELECT array_agg(s.portal) FROM radar_entry_sources s WHERE s.entry_id = r.id), '{}') AS source_names
          FROM radar_entries r
         WHERE r.category_id = $1
           AND ABS(EXTRACT(EPOCH FROM (r.published_at - $2::timestamptz))) <= $3 * 3600
@@ -135,11 +135,11 @@ function findMergeCandidates({ categoryId, publishedAt, windowHours }) {
 }
 
 /** @returns {Promise<boolean>} true if the source was added */
-function addSource(entryId, portal, url, { modelConfirmed = false } = {}) {
+function addSource(entryId, sourceName, url, { modelConfirmed = false } = {}) {
   return wrap("Failed to add Radar source", async () =>
     (await pool.query(
       "INSERT INTO radar_entry_sources (entry_id, portal, url, model_confirmed) VALUES ($1, $2, $3, $4) ON CONFLICT (url) DO NOTHING",
-      [entryId, portal, url, modelConfirmed],
+      [entryId, sourceName, url, modelConfirmed],
     )).rowCount > 0);
 }
 

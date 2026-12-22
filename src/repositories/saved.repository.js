@@ -46,7 +46,7 @@ async function remove(userId, type, targetId) {
 }
 
 /**
- * A user's saved items, newest first, with what the cards need.
+ * A user's saved items, newest first (serial id order: equal timestamps never tie), with what the cards need.
  */
 async function listForUser(userId) {
   const result = await run(
@@ -64,7 +64,7 @@ async function listForUser(userId) {
        LEFT JOIN query_results r ON r.query_id = q.id
        LEFT JOIN products p ON p.id = s.product_id
       WHERE s.user_id = $1
-      ORDER BY s.created_at DESC, s.id DESC`,
+      ORDER BY s.id DESC`,
     [userId],
     "Failed to list saved items",
   );
