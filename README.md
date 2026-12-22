@@ -157,6 +157,11 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 - `GET /api/products/:slug/price-history` returns `{slug, name, points: [{vendor, price, currency, availability, checkedAt}]}`, oldest first.
 - Time is read through `src/utils/clock.js`; tests set it with `clock.setNow(...)` (reset before each test).
 
+### Most-viewed Products on the Category page
+
+- `GET /api/categories/:slug` also returns `mostViewed: [{slug, name, brand, productType, views}]`: the Category's Products by views over the last `MOST_VIEWED_WINDOW_DAYS` (default 7, UTC days), at most `MOST_VIEWED_LIMIT` (default 6). Empty when nothing was viewed in the window.
+- Serving a Product page or a Research Report adds one view to `product_view_counts` (Product, UTC day, count). Nothing that identifies the visitor is stored.
+
 ### Price tracking and alerts
 
 - Signed-in shoppers (Bearer session) track Products: `PUT /api/tracked/:slug` (idempotent), `DELETE /api/tracked/:slug` (204), `GET /api/tracked` -> `{products: [{slug, name, trackedSince}]}`. Everything is scoped to the signed-in account.

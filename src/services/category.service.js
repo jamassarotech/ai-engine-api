@@ -1,10 +1,15 @@
 const categoryRepository = require("../repositories/category.repository");
+const productViewsRepository = require("../repositories/product-views.repository");
+const config = require("../config");
+const clock = require("../utils/clock");
 const { NotFoundError } = require("../utils/errors");
 
 /**
  * Category Service
  * Categories with their product types, Brands and Products
  */
+
+const DAY_MS = 24 * 3600 * 1000;
 
 async function describe(category) {
   const [productTypes, brands, starterQuestions] = await Promise.all([
@@ -27,9 +32,11 @@ async function listCategories() {
 async function getCategory(slug, filters = {}) {
   const category = await categoryRepository.findCategoryBySlug(slug);
   if (!category) throw new NotFoundError("Category not found");
-  const [info, rows] = await Promise.all([
+  const viewedSince = new Date(clock.now().getTime() - config.mostViewedWindowDays * DAY_MS);
+  const [info, rows, viewed] = await Promise.all([
     describe(category),
     categoryRepository.findProducts(category.id, filters),
+    productViewsRepository.findMostViewed(category.id, viewedSince, config.mostViewedLimit),
   ]);
   return {
     ...info,
@@ -38,6 +45,14 @@ async function getCategory(slug, filters = {}) {
       name: r.name,
       brand: r.brand_name,
       productType: r.type_name,
+    })),
+    // Empty when nothing in the Category was viewed within the window (the page hides the section)
+    mostViewed: viewed.map((r) => ({
+      slug: r.slug,
+      name: r.name,
+      brand: r.brand_name,
+      productType: r.type_name,
+      views: r.views,
     })),
   };
 }
