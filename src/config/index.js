@@ -27,6 +27,9 @@ const config = {
   googleSearchApiKey: process.env.GOOGLE_SEARCH_API_KEY || "",
   googleSearchEngineId: process.env.GOOGLE_SEARCH_ENGINE_ID || "",
 
+  // Product matching: the agent's proposed listing matches below this confidence (0-1) are left out
+  matchConfidenceThreshold: parseFloat(process.env.MATCH_CONFIDENCE_THRESHOLD || "0.8"),
+
   // Performance settings
   requestTimeout: parseInt(process.env.REQUEST_TIMEOUT || "10000", 10), // Reduced from 30s to 10s
   maxSourcesPerQuery: parseInt(process.env.MAX_SOURCES_PER_QUERY || "20", 10),
@@ -51,8 +54,26 @@ const config = {
     .split(",")
     .map((o) => o.trim().replace(/\/+$/, ""))
     .filter(Boolean),
+  // Offer freshness and background refresh (stale after N hours; viewed window; per-run cap; timer interval, 0 = off)
+  offerStaleAfterHours: parseFloat(process.env.OFFER_STALE_AFTER_HOURS || "24"),
+  offerRefreshViewWindowHours: parseFloat(process.env.OFFER_REFRESH_VIEW_WINDOW_HOURS || "168"),
+  offerRefreshMaxProducts: parseInt(process.env.OFFER_REFRESH_MAX_PRODUCTS || "50", 10),
+  offerRefreshIntervalMinutes: parseFloat(process.env.OFFER_REFRESH_INTERVAL_MINUTES || "60"),
   // Bearer credential required by /api/stats/*; when empty, stats endpoints refuse everyone
   statsApiKey: process.env.STATS_API_KEY || "",
+
+  // Vendors whose links are affiliate links, as "Vendor:commissionRate" pairs (rate optional),
+  // e.g. "Best Buy:0.04,Crutchfield". Drives the affiliate disclosure only; never Vendor ranking.
+  affiliateVendors: Object.fromEntries(
+    (process.env.AFFILIATE_VENDORS || "")
+      .split(",")
+      .map((pair) => pair.trim())
+      .filter(Boolean)
+      .map((pair) => {
+        const i = pair.lastIndexOf(":");
+        return i === -1 ? [pair, null] : [pair.slice(0, i).trim(), parseFloat(pair.slice(i + 1)) || null];
+      }),
+  ),
 
   // Accounts (magic-link sign-in)
   // Frontend origin used to build the link in the sign-in email (link: <SITE_URL>/auth/verify?token=...)

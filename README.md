@@ -143,6 +143,14 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 - To add another outside service (aggregator, feeds): add a fake file, one line in `tests/support/outside-services.js` and one `jest.mock` line in `tests/support/setup-after-env.js`. Existing tests are unaffected.
 - The old `npm run test:*` scripts in `tests/` are manual and call live APIs.
 
+### Offer freshness and background refresh
+
+- Every Offer carries `lastCheckedAt` and `isStale` (older than `OFFER_STALE_AFTER_HOURS`, default 24).
+- Serving a Product page or a Research Report marks its Products as viewed. Only Products viewed within `OFFER_REFRESH_VIEW_WINDOW_HOURS` (default 168) are refreshed; each refresh appends a price-history point per Offer.
+- The refresh runs from an in-process timer every `OFFER_REFRESH_INTERVAL_MINUTES` (default 60, `0` disables; suits a single Railway instance) and on demand with `POST /api/admin/refresh-offers` and `Authorization: Bearer <STATS_API_KEY>` (returns `{considered, refreshed, failed}`), e.g. from a Railway cron service if you scale out.
+- `GET /api/products/:slug/price-history` returns `{slug, name, points: [{vendor, price, currency, availability, checkedAt}]}`, oldest first.
+- Time is read through `src/utils/clock.js`; tests set it with `clock.setNow(...)` (reset before each test).
+
 ## Accounts (magic-link sign-in)
 
 Passwordless. All under `/api/auth`; the session token is opaque and sent as `Authorization: Bearer <sessionToken>` (the frontend is on another origin, so no cookies).
@@ -157,7 +165,14 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 
 - `POST /api/search` and `GET /api/search/:slug` return `products: [{ slug, name, summary, score, offers }]`.
 - `GET /api/products/:slug` returns `{ slug, name, offers }` (404 if unknown).
-- An Offer is `{ vendor, price, currency, availability, url, isAffiliate, lastCheckedAt }`, ordered by price, then availability. A Product with no Offers has `offers: []`.
+- An Offer is `{ vendor, price, currency, availability, url, isAffiliate, lastCheckedAt }`, ordered by price, then availability (never by commission). `isAffiliate` is true when the Vendor is listed in `AFFILIATE_VENDORS` (`Vendor:commissionRate,...`). A Product with no Offers has `offers: []`.
+
+## Categories
+
+- `GET /api/categories` returns `[{ slug, name, productTypes: [{slug, name}], brands: [{slug, name}] }]` (TVs, Tech).
+- `GET /api/categories/:slug?brand=<slug>&type=<slug>` returns the Category plus `products: [{ slug, name, brand, productType }]`, filtered by Brand and/or product type (404 if the Category is unknown).
+- `GET /api/products/:slug` also returns `brand`, `category` and `productType` (`null` when unclassified).
+- Products get these from the research report (the AI returns `brand`, `category`, `productType` per recommendation), falling back to the Query and the Product name. Existing Products stay valid with nulls. Migration `050_` seeds the reference data idempotently.
 
 ## Saved Research
 
@@ -233,6 +248,7 @@ Signed-in shoppers only (`Authorization: Bearer <sessionToken>`, else 401). A sh
 | `YOUTUBE_API_KEY` | YouTube Data API key | Yes | - |
 | `OPENAI_API_KEY` | OpenAI API key | Yes | - |
 | `SERPAPI_API_KEY` | SerpApi key (shopping aggregator for Offers) | No | - |
+| `MATCH_CONFIDENCE_THRESHOLD` | Min agent confidence (0-1) to match a listing that has no model number or GTIN to a Product | No | `0.8` |
 | `LOG_LEVEL` | Winston log level | No | `info` |
 | `REQUEST_TIMEOUT` | Request timeout (ms) | No | `30000` |
 | `MAX_SOURCES_PER_QUERY` | Max sources to fetch | No | `20` |

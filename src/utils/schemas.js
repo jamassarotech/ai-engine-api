@@ -61,6 +61,18 @@ const recommendationSchema = z.object({
     .min(0)
     .max(100)
     .describe("Recommendation score from 0-100 based on analysis"),
+  brand: z
+    .string()
+    .nullable()
+    .describe('Manufacturer of the product (e.g., "LG", "Apple"), or null if unknown'),
+  category: z
+    .enum(["tvs", "tech"])
+    .nullable()
+    .describe("tvs for televisions; tech for laptops and smartphones; null for anything else"),
+  productType: z
+    .enum(["tvs", "laptops", "smartphones"])
+    .nullable()
+    .describe("Product type within the category, or null if it is none of these"),
 });
 
 // Complete AI analysis response schema
@@ -82,6 +94,20 @@ const aiAnalysisSchema = z.object({
     .describe("Confidence level based on source quality and consensus"),
 });
 
+// Product matching: the agent's verdict on each candidate listing
+const listingMatchSchema = z.object({
+  matches: z.array(
+    z.object({
+      index: z.number().int().describe("Index of the listing in the candidate list"),
+      confidence: z
+        .number()
+        .min(0)
+        .max(1)
+        .describe("Confidence from 0 to 1 that the listing is exactly the same Product"),
+    }),
+  ),
+});
+
 // Type exports for TypeScript-like usage in JSDoc
 /**
  * @typedef {z.infer<typeof proSchema>} Pro
@@ -101,4 +127,5 @@ module.exports = {
   summarySchema,
   recommendationSchema,
   aiAnalysisSchema,
+  listingMatchSchema,
 };

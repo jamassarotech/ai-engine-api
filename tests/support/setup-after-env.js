@@ -8,13 +8,21 @@ jest.mock("../../src/providers/openai.provider", () => require("./outside-servic
 jest.mock("../../src/providers/email.provider", () => require("./outside-services").providerModule("email"));
 jest.mock("../../src/providers/shopping.provider", () => require("./outside-services").providerModule("shopping"));
 
-beforeEach(() => outside.resetAll());
+const clock = require("../../src/utils/clock");
+
+beforeEach(() => {
+  outside.resetAll();
+  clock.reset();
+});
 
 // Clean database between tests: wipe every table the migrations created.
 beforeEach(async () => {
   const { rows } = await pool.query(
     "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
   );
+  // Reference data seeded by migrations (Categories, Brands, product types) survives the wipe.
+  const REFERENCE = ["categories", "brands", "product_types", "category_brands"];
+  rows.splice(0, rows.length, ...rows.filter((r) => !REFERENCE.includes(r.tablename)));
   if (rows.length > 0) {
     const names = rows.map((r) => `"${r.tablename}"`).join(", ");
     await pool.query(`TRUNCATE ${names} RESTART IDENTITY CASCADE`);

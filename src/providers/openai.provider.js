@@ -3,7 +3,7 @@ const { zodResponseFormat } = require("openai/helpers/zod");
 const config = require("../config");
 const logger = require("../utils/logger");
 const { AIError } = require("../utils/errors");
-const { aiAnalysisSchema } = require("../utils/schemas");
+const { aiAnalysisSchema, listingMatchSchema } = require("../utils/schemas");
 
 /**
  * OpenAI Provider
@@ -179,6 +179,7 @@ Response format:
 IMPORTANT for Recommendations:
 - Always use SPECIFIC model names and numbers (e.g., "Sony WH-1000XM5", "LG C4 OLED 65-inch", "Apple AirPods Pro 2nd Gen")
 - Do NOT use generic names like "Sony headphones" or "budget option"
+- For each product give its brand (manufacturer), category (tvs or tech) and productType (tvs, laptops or smartphones); use null when it is none of these or unknown
 - Include 3-5 products ranked by score (0-100)
 - Base scores on source consensus, reviews, and analysis
 - Return empty array [] if query is not about buying/comparing products`;
@@ -321,7 +322,44 @@ function handleOpenAIError(error, context) {
   throw new AIError("AI analysis failed", error);
 }
 
+/**
+ * Ask the agent whether vendor listings without a model number or GTIN are the same Product.
+ * @param {{name: string, modelNumber?: string}} product
+ * @param {Array<{title: string, vendor: string, price: number}>} listings
+ * @returns {Promise<Array<{index: number, confidence: number}>>}
+ */
+async function matchListings(product, listings, options = {}) {
+  const { model = "gpt-4o-mini" } = options;
+  try {
+    const list = listings
+      .map((l, i) => `[${i}] ${l.vendor} | ${l.title} | ${l.price} ${l.currency || ""}`)
+      .join("\n");
+    const completion = await getClient().chat.completions.create({
+      model,
+      temperature: 0,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You match retailer listings to a specific consumer product. A listing is the same Product only if it is the same model and variant (same size, same year). Bundles, accessories and other generations are different. Give a confidence from 0 to 1 for every listing; be conservative.",
+        },
+        {
+          role: "user",
+          content: `Product: ${product.name}${product.modelNumber ? ` (model ${product.modelNumber})` : ""}\n\nListings:\n${list}`,
+        },
+      ],
+      response_format: zodResponseFormat(listingMatchSchema, "listing_matches"),
+    });
+    const content = completion.choices[0]?.message?.content;
+    if (!content) throw new AIError("No response from OpenAI");
+    return listingMatchSchema.parse(JSON.parse(content)).matches;
+  } catch (error) {
+    return handleOpenAIError(error, product.name);
+  }
+}
+
 module.exports = {
   generateAnalysis,
+  matchListings,
   testCompletion,
 };
