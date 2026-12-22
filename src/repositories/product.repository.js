@@ -132,7 +132,7 @@ async function markViewed(productId, at) {
 }
 
 /**
- * Products viewed since `viewedSince`, the least recently checked first
+ * Products viewed since `viewedSince`, plus every tracked Product, the least recently checked first
  * @returns {Promise<Array>} Product rows
  */
 async function findRefreshable(viewedSince, limit) {
@@ -141,6 +141,7 @@ async function findRefreshable(viewedSince, limit) {
       `SELECT p.*
        FROM products p
        WHERE p.last_viewed_at >= $1
+          OR EXISTS (SELECT 1 FROM tracked_products t WHERE t.product_id = p.id)
        ORDER BY (SELECT MIN(o.last_checked_at) FROM offers o WHERE o.product_id = p.id) ASC NULLS FIRST, p.id ASC
        LIMIT $2`,
       [viewedSince, limit],

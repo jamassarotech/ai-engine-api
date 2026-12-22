@@ -12,6 +12,7 @@ const authRoutes = require("./routes/auth.routes");
 const productRoutes = require("./routes/product.routes");
 const savedRoutes = require("./routes/saved.routes");
 const categoryRoutes = require("./routes/category.routes");
+const trackingRoutes = require("./routes/tracking.routes");
 const productController = require("./controllers/product.controller");
 
 /**
@@ -50,6 +51,7 @@ app.use("/api", loadSession, searchRoutes);
 app.use("/api", productRoutes);
 app.use("/api/saved", savedRoutes);
 app.use("/api", categoryRoutes);
+app.use("/api", trackingRoutes);
 app.use("/api/stats", requireStatsKey, statsRoutes);
 app.post("/api/admin/refresh-offers", requireStatsKey, productController.refreshOffers);
 
@@ -70,6 +72,7 @@ app.get("/", (req, res) => {
         signOut: "POST /api/auth/sign-out",
       },
       productBySlug: "GET /api/products/:slug",
+      tracking: "GET /api/tracked, PUT|DELETE /api/tracked/:slug, GET /api/tracked/activity",
       saved: {
         list: "GET /api/saved",
         save: "POST /api/saved",

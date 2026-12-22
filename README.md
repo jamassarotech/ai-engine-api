@@ -151,6 +151,13 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 - `GET /api/products/:slug/price-history` returns `{slug, name, points: [{vendor, price, currency, availability, checkedAt}]}`, oldest first.
 - Time is read through `src/utils/clock.js`; tests set it with `clock.setNow(...)` (reset before each test).
 
+### Price tracking and alerts
+
+- Signed-in shoppers (Bearer session) track Products: `PUT /api/tracked/:slug` (idempotent), `DELETE /api/tracked/:slug` (204), `GET /api/tracked` -> `{products: [{slug, name, trackedSince}]}`. Everything is scoped to the signed-in account.
+- Tracked Products are refreshed by the background job even when nobody views them.
+- When a check lowers a tracked Product's best Offer below the price seen at the previous check, the tracking shopper gets one alert email (through the email provider). The baseline moves in the same statement, so a drop is never alerted twice.
+- `GET /api/tracked/activity` -> `{activity: [{product: {slug, name}, vendor, previousPrice, price, change, currency, changedAt}]}`: Vendor price changes since tracking began, newest first, derived from stored price history. No new env vars.
+
 ## Accounts (magic-link sign-in)
 
 Passwordless. All under `/api/auth`; the session token is opaque and sent as `Authorization: Bearer <sessionToken>` (the frontend is on another origin, so no cookies).
