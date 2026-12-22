@@ -165,7 +165,6 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 - `GET /api/categories/:slug?brand=<slug>&type=<slug>` returns the Category plus `products: [{ slug, name, brand, productType }]`, filtered by Brand and/or product type (404 if the Category is unknown).
 - `GET /api/products/:slug` also returns `brand`, `category` and `productType` (`null` when unclassified).
 - Products get these from the research report (the AI returns `brand`, `category`, `productType` per recommendation), falling back to the Query and the Product name. Existing Products stay valid with nulls. Migration `050_` seeds the reference data idempotently.
-- Tests: `TEST_DB_CONTAINER` overrides the test Postgres container name (for parallel runs next to `TEST_DB_PORT`).
 
 ## 📋 Available Scripts
 
