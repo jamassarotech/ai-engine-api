@@ -4,7 +4,7 @@ const config = require('../config');
 // Request data must never reach the logs in clear: sign-in tokens, session tokens, anonymous ids,
 // email addresses and credentials are replaced wherever they appear in a log entry's data.
 const SENSITIVE_KEYS = new Set([
-  'token', 'sessiontoken', 'anonymoususerid', 'email', 'authorization', 'password', 'apikey',
+  'token', 'sessiontoken', 'anonymoususerid', 'email', 'authorization', 'password', 'apikey', 'returnto', 'next',
 ]);
 
 function redact(value, depth = 0) {
