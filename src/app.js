@@ -60,6 +60,8 @@ app.use("/api", radarRoutes);
 app.use("/api/stats", requireStatsKey, statsRoutes);
 app.post("/api/admin/refresh-offers", requireStatsKey, productController.refreshOffers);
 app.post("/api/admin/ingest-radar", requireStatsKey, radarController.ingest);
+app.get("/api/admin/radar/reported", requireStatsKey, radarController.reported);
+app.post("/api/admin/radar/:id/restore", requireStatsKey, radarController.restore);
 
 // Root endpoint
 app.get("/", (req, res) => {
@@ -90,7 +92,9 @@ app.get("/", (req, res) => {
       priceHistory: "GET /api/products/:slug/price-history",
       refreshOffers: "POST /api/admin/refresh-offers",
       radar: "GET /api/radar",
+      reportRadarEntry: "POST /api/radar/:id/report",
       ingestRadar: "POST /api/admin/ingest-radar",
+      reportedRadar: "GET /api/admin/radar/reported, POST /api/admin/radar/:id/restore",
       stats: {
         cost: "GET /api/stats/cost",
         budget: "GET /api/stats/budget",

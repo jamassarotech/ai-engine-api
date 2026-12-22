@@ -5,7 +5,8 @@ const clock = require("../utils/clock");
 const feedProvider = require("../providers/feed.provider");
 const openaiProvider = require("../providers/openai.provider");
 const radarRepository = require("../repositories/radar.repository");
-const { ValidationError } = require("../utils/errors");
+const crypto = require("crypto");
+const { ValidationError, NotFoundError } = require("../utils/errors");
 
 /**
  * Radar Service (ADR 0002). Entries publish automatically; the guardrails are enforced here,
@@ -50,14 +51,61 @@ const mentions = (text, phrase) => new RegExp(`(^|[^a-z0-9])${escapeRe(phrase)}(
 
 /** Deterministic Brand detection: a known Brand of the Category named in the entry title. */
 const detectBrand = (item, brands) => brands.find((b) => mentions(item.title, b.name)) || null;
+// Duplicate detector: normalized title tokens (lowercase, no punctuation, no filler words, naive plural stem).
+const STOPWORDS = new Set(["the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "its", "is", "are", "new", "tv", "tvs"]);
+const titleTokens = (title) =>
+  new Set(
+    String(title || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .split(" ")
+      .filter((t) => t && !STOPWORDS.has(t))
+      .map((t) => (t.length > 3 ? t.replace(/s$/, "") : t)),
+  );
+
+/** Jaccard overlap of two titles' tokens, 0..1. */
+function titleOverlap(a, b) {
+  const x = titleTokens(a);
+  const y = titleTokens(b);
+  if (!x.size || !y.size) return 0;
+  let shared = 0;
+  for (const t of x) if (y.has(t)) shared++;
+  return shared / (x.size + y.size - shared);
+}
 
 /**
- * Handle one feed item. @returns {"published"|"skipped"|"rejected"}
+ * Find an existing entry (same Category, within the time window, from another portal) that the
+ * new item very likely repeats: the deterministic title detector proposes, the model confirms.
+ */
+async function findDuplicate(item, portal, categoryId) {
+  const candidates = await radarRepository.findMergeCandidates({
+    categoryId,
+    publishedAt: item.publishedAt || clock.now().toISOString(),
+    windowHours: config.radarMergeWindowHours,
+  });
+  const ranked = candidates
+    .filter((c) => !c.portals.includes(portal.name))
+    .map((c) => ({ c, score: titleOverlap(item.title, c.title) }))
+    .filter((x) => x.score >= config.radarMergeMinOverlap)
+    .sort((a, b) => b.score - a.score);
+  for (const { c } of ranked) {
+    const verdict = await openaiProvider.confirmRadarDuplicate(item, c);
+    if (verdict && verdict.sameStory === true) return c;
+  }
+  return null;
+}
+
+/**
+ * Handle one feed item. @returns {"published"|"merged"|"skipped"|"rejected"}
  */
 async function processItem(item, portal, portals, ids) {
   // Guardrail 1 (before spending a model call): the item itself must be on an approved portal.
   if (!isApproved(item.url, portals)) return "rejected";
   if (await radarRepository.sourceUrlExists(item.url)) return "skipped";
+
+  // Same story already published by another portal: cite this source on that entry instead.
+  const duplicate = await findDuplicate(item, portal, ids.categoryId);
+  if (duplicate) return (await radarRepository.addSource(duplicate.id, portal.name, item.url)) ? "merged" : "skipped";
 
   const brands = ids.brandId ? [] : ids.knownBrands;
   const draft = await openaiProvider.writeRadarEntry(item, portal, { brands });
@@ -97,11 +145,11 @@ async function processItem(item, portal, portals, ids) {
 
 /**
  * Read every approved portal feed and publish new Radar Entries. Idempotent per source URL.
- * @returns {Promise<{portals: number, failedPortals: number, considered: number, published: number, skipped: number, rejected: number, failed: number}>}
+ * @returns {Promise<{portals: number, failedPortals: number, considered: number, published: number, merged: number, skipped: number, rejected: number, failed: number}>}
  */
 async function ingestAll() {
   const portals = loadPortals();
-  const result = { portals: portals.length, failedPortals: 0, considered: 0, published: 0, skipped: 0, rejected: 0, failed: 0 };
+  const result = { portals: portals.length, failedPortals: 0, considered: 0, published: 0, merged: 0, skipped: 0, rejected: 0, failed: 0 };
 
   for (const portal of portals) {
     try {
@@ -176,20 +224,57 @@ async function listEntries({ category, brand, limit } = {}) {
     });
   }
   return {
+    entries: rows.map((r) => ({ ...related.get(r.id), ...presentEntry(r) })),
+  };
+}
+
+const presentEntry = (r) => ({
+  id: r.id,
+  category: { slug: r.category_slug, name: r.category_name },
+  brand: r.brand_slug ? { slug: r.brand_slug, name: r.brand_name } : null,
+  title: r.title,
+  summary: r.summary,
+  quote: r.quote,
+  sourcePortal: r.source_portal,
+  sourceUrl: r.source_url,
+  sources: r.sources,
+  publishedAt: new Date(r.published_at).toISOString(),
+  status: r.status,
+});
+
+const parseEntryId = (raw) => {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 2147483647) throw new ValidationError("Radar Entry id must be a positive integer");
+  return n;
+};
+
+/** Public: report a problem. Hides the entry until an admin checks it. One report per client per entry. */
+async function reportEntry(rawId, reason, clientIp) {
+  const id = parseEntryId(rawId);
+  const text = typeof reason === "string" ? reason.trim() : "";
+  if (!text) throw new ValidationError("reason is required");
+  if (text.length > 500) throw new ValidationError("reason must be at most 500 characters");
+  const clientHash = crypto.createHash("sha256").update(String(clientIp || "unknown")).digest("hex");
+  const outcome = await radarRepository.report(id, clientHash, text);
+  if (outcome === "not_found") throw new NotFoundError("Radar Entry not found");
+  return { reported: true };
+}
+
+/** Admin: entries hidden by reports, with the reasons. */
+async function listReported() {
+  const rows = await radarRepository.listReported();
+  return {
     entries: rows.map((r) => ({
-      ...related.get(r.id),
-      id: r.id,
-      category: { slug: r.category_slug, name: r.category_name },
-      brand: r.brand_slug ? { slug: r.brand_slug, name: r.brand_name } : null,
-      title: r.title,
-      summary: r.summary,
-      quote: r.quote,
-      sourcePortal: r.source_portal,
-      sourceUrl: r.source_url,
-      publishedAt: new Date(r.published_at).toISOString(),
-      status: r.status,
+      ...presentEntry(r),
+      reports: r.reports.map((p) => ({ reason: p.reason, reportedAt: new Date(p.reported_at).toISOString() })),
     })),
   };
+}
+
+/** Admin: put a checked entry back on the Radar. */
+async function restoreEntry(rawId) {
+  if (!(await radarRepository.restore(parseEntryId(rawId)))) throw new NotFoundError("Radar Entry not found");
+  return { restored: true };
 }
 
 function parseLimit(raw) {
@@ -199,4 +284,4 @@ function parseLimit(raw) {
   return Math.min(n, 100);
 }
 
-module.exports = { ingestAll, listEntries, parseLimit, loadPortals, isVerbatim };
+module.exports = { ingestAll, listEntries, reportEntry, listReported, restoreEntry, titleOverlap, parseLimit, loadPortals, isVerbatim };
