@@ -96,6 +96,16 @@ const listingMatchSchema = z.object({
   ),
 });
 
+// Verification: the agent's verdict on each claim of a draft report
+const claimVerdictSchema = z.object({
+  verdicts: z.array(
+    z.object({
+      id: z.string().describe("The claim id as given"),
+      supported: z.boolean().describe("True only if the evidence supports the claim"),
+    }),
+  ),
+});
+
 // Type exports for TypeScript-like usage in JSDoc
 /**
  * @typedef {z.infer<typeof proSchema>} Pro
@@ -116,4 +126,5 @@ module.exports = {
   recommendationSchema,
   aiAnalysisSchema,
   listingMatchSchema,
+  claimVerdictSchema,
 };

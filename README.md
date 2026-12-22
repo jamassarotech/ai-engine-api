@@ -139,7 +139,7 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 
 - `npm test` starts a throwaway `postgres:15` container (`ai-engine-api-test-pg`, host port `54329`, override with `TEST_DB_PORT`), applies `src/db/migrations`, runs Jest, and removes the container afterwards. Tables are truncated before every test.
 - Tests live in `tests/api/` and call the Express app over HTTP (supertest) against the real database.
-- YouTube, Reddit, OpenAI and the shopping aggregator (`tests/fixtures/shopping-lg-c4.json`, a raw SerpApi response) are replaced at the provider boundary by fixtures (`tests/fixtures/`, fakes in `tests/support/fakes/`). In a test, use e.g. `outside.youtube.search.fail()` or `outside.openai.generateAnalysis.calls`.
+- YouTube, Reddit, OpenAI and the shopping aggregator (`tests/fixtures/shopping-lg-c4.json`, a raw SerpApi response) are replaced at the provider boundary by fixtures (`tests/fixtures/`, fakes in `tests/support/fakes/`). In a test, use e.g. `outside.youtube.search.fail()` or `outside.openai.agentStep.calls`. OpenAI tool calling is scripted: `outside.openai.agentStep.script([toolStep([["search_youtube", {query}]]), finalStep(analysis)])` (builders in `tests/support/agent-steps.js`); without a script the fake plays a default plan (search both sources, look up Offers, answer).
 - To add another outside service (aggregator, feeds): add a fake file, one line in `tests/support/outside-services.js` and one `jest.mock` line in `tests/support/setup-after-env.js`. Existing tests are unaffected.
 - The old `npm run test:*` scripts in `tests/` are manual and call live APIs.
 
@@ -152,6 +152,19 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 - `GET /api/auth/me` returns `{ user }`; `POST /api/auth/sign-out` ends the session (204).
 - An account's history (`GET /api/users/:userId/searches`, where `:userId` is the account id) and searches made as that account need that account's session.
 - Env: `SITE_URL`, `EMAIL_PROVIDER` (`resend` or `console`), `RESEND_API_KEY`, `EMAIL_FROM`, `LOGIN_TOKEN_TTL_MINUTES`, `SESSION_TTL_DAYS`. With the `console` provider the link is only written to the log. Tests never send email (faked at `src/providers/email.provider`).
+
+## Agentic search
+
+`POST /api/search` runs a tool-using agent (OpenAI tool calling) per Query: `search_youtube`, `search_reddit`, `resolve_product`, `lookup_offers` (Vendors and Offers), then a verification pass that removes pros, cons and quotes the gathered evidence does not support. Code: `src/services/agent.service.js`.
+
+- Caps per search: `AGENT_MAX_STEPS` tool-using steps and `AGENT_MAX_SPEND_USD`. When one is hit the agent stops gathering, still writes the report from what it has (that closing write-up and the verification are extra), and the report says so in `metadata.agent`.
+- All AI spend of a search (agent steps, verification, Product matching) is written to `search_logs.ai_cost`, so the daily and monthly budgets see it. The daily/monthly budgets are checked before the search and again between steps (counting the search's own spend); running out mid-search stops the agent with `stopReason: "budget_exhausted"`.
+- `metadata.agent` (also on cached reports): `{ steps, maxSteps, maxSpendUSD, spendUSD, stopReason: "completed"|"step_cap"|"spend_cap"|"budget_exhausted", stoppedEarly, note, budgetPeriod, thinEvidence, failures: [{tool, error}], verification: {status: "checked"|"skipped"|"failed", checked, dropped} }`. A failing tool (YouTube, Reddit, the Offers aggregator, matching, verification) yields a partial report with the failure listed in `failures`. If no source returns anything the search fails with 502.
+- Thin evidence (fewer than `AGENT_MIN_SOURCES` sources) sends the agent back to search again once.
+- Troubleshooting-type Queries get no Product tools and `products: []`.
+- A recent identical Query (24 h) is served from the saved report without running the agent or checking the budget.
+- Budget exhausted before a search starts: HTTP 429 `{ "error": "Budget Exceeded", "code": "budget_exceeded", "period": "daily"|"monthly", "message": "..." }`. Clients should key on `code`.
+- Progress hook for streaming: `executeSearch(query, { onProgress })` calls `onProgress(event)` with plain objects (`started`, `step`, `tool_call`, `tool_result`, `evidence`, `thin_evidence`, `stopped`, `verification`, `products`, `completed`); shapes are documented at the top of `agent.service.js`. Errors thrown by the hook are ignored. Migration `080_add_agent_metadata.sql` stores `metadata.agent`.
 
 ## Products and Offers
 
@@ -226,6 +239,10 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 | `OPENAI_API_KEY` | OpenAI API key | Yes | - |
 | `SERPAPI_API_KEY` | SerpApi key (shopping aggregator for Offers) | No | - |
 | `MATCH_CONFIDENCE_THRESHOLD` | Min agent confidence (0-1) to match a listing that has no model number or GTIN to a Product | No | `0.8` |
+| `AGENT_MAX_STEPS` | Max tool-using agent steps per search (the closing write-up is extra) | No | `8` |
+| `AGENT_MAX_SPEND_USD` | Max AI spend per search, in USD, checked between steps | No | `0.25` |
+| `AGENT_MODEL` | OpenAI model used by the agent loop | No | `gpt-4o` |
+| `AGENT_MIN_SOURCES` | Below this many sources the agent is asked to look for more evidence | No | `3` |
 | `LOG_LEVEL` | Winston log level | No | `info` |
 | `REQUEST_TIMEOUT` | Request timeout (ms) | No | `30000` |
 | `MAX_SOURCES_PER_QUERY` | Max sources to fetch | No | `20` |

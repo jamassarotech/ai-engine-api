@@ -3,7 +3,7 @@ const { zodResponseFormat } = require("openai/helpers/zod");
 const config = require("../config");
 const logger = require("../utils/logger");
 const { AIError } = require("../utils/errors");
-const { aiAnalysisSchema, listingMatchSchema } = require("../utils/schemas");
+const { aiAnalysisSchema, listingMatchSchema, claimVerdictSchema } = require("../utils/schemas");
 
 /**
  * OpenAI Provider
@@ -349,6 +349,9 @@ async function matchListings(product, listings, options = {}) {
       ],
       response_format: zodResponseFormat(listingMatchSchema, "listing_matches"),
     });
+    if (options.onUsage && completion.usage) {
+      options.onUsage(usageOf(model, completion.usage));
+    }
     const content = completion.choices[0]?.message?.content;
     if (!content) throw new AIError("No response from OpenAI");
     return listingMatchSchema.parse(JSON.parse(content)).matches;
@@ -357,7 +360,98 @@ async function matchListings(product, listings, options = {}) {
   }
 }
 
+/** Token and cost figures of one completion, in the shape the spend tracker records. */
+function usageOf(model, usage) {
+  return {
+    model,
+    tokens_input: usage.prompt_tokens,
+    tokens_output: usage.completion_tokens,
+    ai_cost: calculateCost(model, usage.prompt_tokens, usage.completion_tokens),
+  };
+}
+
+const AGENT_SYSTEM_PROMPT = `You are Deal Advisor's research agent. You answer a shopper's Query with a buying research report built ONLY from evidence you gathered with your tools.
+
+Work like this:
+- Use search_youtube and search_reddit to gather evidence. If results are thin or one-sided, search again with different terms.
+- For product, comparison and "best of" Queries, name the specific Products (exact model names), then call lookup_offers for each Product you will recommend. A comparison must cover every Product compared.
+- For Queries that are not about buying a Product (troubleshooting, how-to, general questions) do NOT recommend Products and do not call the Product tools.
+- If a tool returns an error, carry on with what you have and say so in a warning.
+- Every pro, con and quote must be supported by a gathered source; cite the source URL.
+- When you have enough evidence, reply with the final report as JSON matching the response schema (no tool call).`;
+
+/**
+ * One step of the agent loop: a single chat completion that may request tool calls.
+ * @param {Object} params
+ * @param {Array} params.messages - Chat history (system prompt is added here)
+ * @param {Array} params.tools - OpenAI function-tool definitions
+ * @param {boolean} [params.forceFinal] - Forbid tool calls: the model must write the final report
+ * @returns {Promise<{message: Object, usage: Object}>} The raw assistant message
+ *   ({content, tool_calls}) and {model, tokens_input, tokens_output, ai_cost}
+ */
+async function agentStep({ messages, tools, forceFinal = false }) {
+  const model = config.agentModel || "gpt-4o";
+  try {
+    const request = {
+      model,
+      temperature: 0.2,
+      messages: [{ role: "system", content: AGENT_SYSTEM_PROMPT }, ...messages],
+      response_format: zodResponseFormat(aiAnalysisSchema, "buying_analysis"),
+    };
+    if (tools && tools.length > 0) {
+      request.tools = tools;
+      request.tool_choice = forceFinal ? "none" : "auto";
+    }
+    const completion = await getClient().chat.completions.create(request);
+    const message = completion.choices[0]?.message;
+    if (!message) throw new AIError("No response from OpenAI");
+    return { message, usage: usageOf(model, completion.usage) };
+  } catch (error) {
+    return handleOpenAIError(error, "agent step");
+  }
+}
+
+/**
+ * Check each claim of a draft report against the evidence the agent gathered.
+ * @param {Array<{id: string, text: string}>} claims
+ * @param {Array<{url: string, title: string, text: string}>} evidence
+ * @returns {Promise<{verdicts: Array<{id: string, supported: boolean}>, usage: Object}>}
+ */
+async function verifyClaims(claims, evidence) {
+  const model = config.agentModel || "gpt-4o";
+  try {
+    const max = config.sourceContentMaxLength || 800;
+    const evidenceText = evidence
+      .map((s, i) => `[${i + 1}] ${s.url}\n${s.title}\n${(s.text || "").slice(0, max)}`)
+      .join("\n---\n");
+    const claimsText = claims.map((c) => `${c.id}: ${c.text}`).join("\n");
+    const completion = await getClient().chat.completions.create({
+      model,
+      temperature: 0,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You fact-check claims against evidence. A claim is supported only if the evidence states it or clearly implies it. Quotes must appear in the evidence. Answer for every claim id.",
+        },
+        { role: "user", content: `Evidence:\n${evidenceText}\n\nClaims:\n${claimsText}` },
+      ],
+      response_format: zodResponseFormat(claimVerdictSchema, "claim_verdicts"),
+    });
+    const content = completion.choices[0]?.message?.content;
+    if (!content) throw new AIError("No response from OpenAI");
+    return {
+      verdicts: claimVerdictSchema.parse(JSON.parse(content)).verdicts,
+      usage: usageOf(model, completion.usage),
+    };
+  } catch (error) {
+    return handleOpenAIError(error, "claim verification");
+  }
+}
+
 module.exports = {
+  agentStep,
+  verifyClaims,
   generateAnalysis,
   matchListings,
   testCompletion,

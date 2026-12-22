@@ -38,14 +38,15 @@ async function create(data) {
     tokens_input,
     tokens_output,
     ai_cost,
+    agent_metadata = null,
   } = data;
 
   try {
     const result = await pool.query(
       `INSERT INTO query_results 
        (query_id, summary, pros_json, cons_json, warnings_json, recommendations_json, quotes_json, 
-        confidence, ai_model, tokens_input, tokens_output, ai_cost)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        confidence, ai_model, tokens_input, tokens_output, ai_cost, agent_metadata_json)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING *`,
       [
         query_id,
@@ -60,6 +61,7 @@ async function create(data) {
         tokens_input,
         tokens_output,
         ai_cost,
+        agent_metadata ? JSON.stringify(agent_metadata) : null,
       ],
     );
 

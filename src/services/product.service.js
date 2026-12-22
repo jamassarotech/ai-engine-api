@@ -87,15 +87,17 @@ function matchByIdentifier(product, listing) {
  * Ask the agent about listings that identifiers could not settle.
  * @returns {Promise<Array<{listing, confidence: number|null, reason: string}>>} verdict per listing
  */
-async function proposeMatches(product, listings) {
+async function proposeMatches(product, listings, hooks = {}) {
   let proposals = null;
   try {
     proposals = await openaiProvider.matchListings(
       { name: product.name, modelNumber: product.model_number },
       listings,
+      { onUsage: hooks.onUsage },
     );
   } catch (error) {
     logger.warn("Match proposal failed", { product: product.slug, error: error.message });
+    if (hooks.onFailure) hooks.onFailure({ tool: "match_listings", product: product.slug, error: error.message });
   }
   return listings.map((listing, index) => {
     if (!proposals) return { listing, confidence: null, reason: "agent_unavailable" };
@@ -109,15 +111,18 @@ async function proposeMatches(product, listings) {
  * GTIN first; listings with neither are accepted only when the agent's confidence reaches
  * the configured threshold. Uncertain listings are left out and recorded for review.
  * One Offer (the cheapest) per Vendor.
+ * @param {Object} [hooks] - `onUsage(usage)` receives the AI spend of the matching call;
+ *   `onFailure(failure)` is told when the aggregator or the matching call failed
  * @returns {Promise<Object>} the Product row, with any identifiers just learned
  */
-async function refreshOffers(initialProduct) {
+async function refreshOffers(initialProduct, hooks = {}) {
   let found = [];
   try {
     found = await shoppingProvider.searchOffers(initialProduct.name);
   } catch (error) {
     // Keep the previous Offers rather than wiping them on an outage.
     logger.warn("Offers lookup failed", { product: initialProduct.slug, error: error.message });
+    if (hooks.onFailure) hooks.onFailure({ tool: "shopping_aggregator", product: initialProduct.slug, error: error.message });
     return initialProduct;
   }
 
@@ -133,7 +138,7 @@ async function refreshOffers(initialProduct) {
   const uncertain = [];
   if (undecided.length > 0) {
     const threshold = config.matchConfidenceThreshold;
-    for (const verdict of await proposeMatches(product, undecided)) {
+    for (const verdict of await proposeMatches(product, undecided, hooks)) {
       if (verdict.confidence !== null && verdict.confidence >= threshold) {
         accepted.push(verdict.listing);
       } else {
@@ -165,14 +170,36 @@ function recommendationExtra(rec) {
  * After a fresh analysis: resolve each recommended Product, fetch and store its Offers.
  * @returns {Promise<Array>} Products with Offers
  */
-async function resolveProductsWithOffers(recommendations = []) {
+async function resolveProductsWithOffers(recommendations = [], hooks = {}) {
   return Promise.all(
     recommendations.map(async (rec) => {
-      const product = await resolveProduct(rec.name);
-      const refreshed = await refreshOffers(product);
+      const refreshed = await lookupOffers(rec.name, hooks);
       return formatProduct(refreshed, recommendationExtra(rec));
     }),
   );
+}
+
+/**
+ * Resolve a Product by name and refresh its Offers. Within one search (`hooks.refreshed`, a Map
+ * shared by the caller) a Product's Offers are fetched once, however often it is asked for.
+ * @returns {Promise<Object>} the refreshed Product row
+ */
+function lookupOffers(name, hooks = {}) {
+  const run = async () => refreshOffers(await resolveProduct(name), hooks);
+  if (!hooks.refreshed) return run();
+  const key = normalizeModelName(name);
+  if (!hooks.refreshed.has(key)) hooks.refreshed.set(key, run());
+  return hooks.refreshed.get(key);
+}
+
+/** A Product by name (created if new) with the Offers already stored; no aggregator call. */
+async function findProductByName(name) {
+  return formatProduct(await resolveProduct(name));
+}
+
+/** A Product row with its Offers, in the API shape. */
+async function describeProduct(product) {
+  return formatProduct(product);
 }
 
 /**
@@ -193,4 +220,4 @@ async function getProductBySlug(slug) {
   return formatProduct(product);
 }
 
-module.exports = { resolveProductsWithOffers, getProductsForRecommendations, getProductBySlug };
+module.exports = { resolveProductsWithOffers, lookupOffers, findProductByName, describeProduct, getProductsForRecommendations, getProductBySlug };

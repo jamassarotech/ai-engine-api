@@ -18,14 +18,17 @@ describe("POST /api/search", () => {
 
   test("a repeated Query is served from the database without calling the AI again", async () => {
     const first = await search("is lg c4 worth it");
+    const agentCallsAfterFirst = outside.openai.agentStep.calls.length;
     const second = await search("is lg c4 worth it");
 
     expect(first.body.metadata.cached).toBe(false);
+    expect(agentCallsAfterFirst).toBeGreaterThan(0);
     expect(second.status).toBe(200);
     expect(second.body.metadata.cached).toBe(true);
     expect(second.body.summary).toEqual(first.body.summary);
     expect(second.body.sources.youtube).toHaveLength(2);
-    expect(outside.openai.generateAnalysis.calls).toHaveLength(1);
+    expect(outside.openai.agentStep.calls).toHaveLength(agentCallsAfterFirst);
+    expect(outside.openai.verifyClaims.calls).toHaveLength(1);
     expect(outside.youtube.search.calls).toHaveLength(1);
     expect(outside.reddit.search.calls).toHaveLength(1);
   });
@@ -58,6 +61,6 @@ describe("POST /api/search", () => {
     const res = await search("is lg c4 worth it");
 
     expect(res.status).toBeGreaterThanOrEqual(400);
-    expect(outside.openai.generateAnalysis.calls).toHaveLength(0);
+    expect(res.body.error).toBeTruthy();
   });
 });
