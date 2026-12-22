@@ -114,7 +114,7 @@ describe("GET /api/admin/job-runs", () => {
 
     const [run] = (await jobRuns("?job=radar_ingest")).body.runs;
     expect(run.counts.sourceResults).toEqual([
-      { source: "Samsung Newsroom", status: "failed", httpStatus: 404, error: expect.stringContaining("Failed to read feed") },
+      { source: "Samsung Newsroom", status: "failed", httpStatus: 404, error: "ProviderError" },
       { source: "Example Tech News", status: "ok", fetched: 0 },
     ]);
   });
@@ -129,9 +129,42 @@ describe("GET /api/admin/job-runs", () => {
     expect(res.body.published).toBe(1);
     const [run] = (await jobRuns("?job=radar_ingest")).body.runs;
     expect(run.counts.sourceResults).toEqual([
-      { source: "Samsung Newsroom", status: "failed", httpStatus: null, error: "socket hang up" },
+      { source: "Samsung Newsroom", status: "failed", httpStatus: null, error: "Error" },
       { source: "Example Tech News", status: "ok", fetched: 1 },
     ]);
+  });
+
+  test("a failing Source never leaks its feed URL (token, credentials) or an unbounded message", async () => {
+    const secretUrl = "https://user:hunter2@feeds.test/samsung.xml?token=SECRET123";
+    outside.feed.fetchFeed.use(async (url) => {
+      if (url.includes("samsung")) throw new ProviderError(`Failed to read feed ${secretUrl} ${"x".repeat(900)}`, "feed", { response: { status: 500 } });
+      return [];
+    });
+    await ingest();
+
+    const [run] = (await jobRuns("?job=radar_ingest")).body.runs;
+    const stored = JSON.stringify(run);
+    expect(stored).not.toMatch(/SECRET123|hunter2|feeds\.test\/samsung/);
+    expect(run.error.length).toBeLessThanOrEqual(200);
+    expect(run.counts.error.length).toBeLessThanOrEqual(200);
+  });
+
+  test("Sources not reached because the budget ran out are listed as skipped, each Source once", async () => {
+    const original = config.dailyBudgetUSD;
+    config.dailyBudgetUSD = 0.0005;
+    outside.feed.fetchFeed.use(async (url) => [
+      { title: `Item for ${url}`, url: url.includes("samsung") ? "https://news.samsung.com/us/a" : "https://www.example-tech.test/tv/a", publishedAt: "2026-12-17T10:00:00.000Z", text: "Body text." },
+      { title: `Second ${url}`, url: url.includes("samsung") ? "https://news.samsung.com/us/b" : "https://www.example-tech.test/tv/b", publishedAt: "2026-12-16T10:00:00.000Z", text: "Other body." },
+    ]);
+    try {
+      await ingest();
+    } finally {
+      config.dailyBudgetUSD = original;
+    }
+    const [run] = (await jobRuns("?job=radar_ingest")).body.runs;
+    const results = run.counts.sourceResults;
+    expect(results.map((r) => r.source)).toEqual(["Samsung Newsroom", "Example Tech News"]);
+    expect(results[1]).toEqual({ source: "Example Tech News", status: "skipped", reason: "budget" });
   });
 
   test("a run that throws is recorded as failed", async () => {

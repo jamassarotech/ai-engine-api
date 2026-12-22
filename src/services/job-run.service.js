@@ -1,5 +1,6 @@
 const jobRunRepository = require("../repositories/job-run.repository");
 const clock = require("../utils/clock");
+const { safeErrorText } = require("../utils/safe-error");
 const logger = require("../utils/logger");
 
 /**
@@ -19,11 +20,11 @@ async function recordRun(job, fn) {
   try {
     counts = await fn();
   } catch (error) {
-    await save({ job, status: "failed", startedAt, counts: {}, errorMessage: error.message });
+    await save({ job, status: "failed", startedAt, counts: {}, errorMessage: safeErrorText(error) });
     throw error;
   }
   const { status = "ok", ...rest } = counts || {};
-  await save({ job, status, startedAt, counts: rest, errorMessage: rest.error || null });
+  await save({ job, status, startedAt, counts: rest, errorMessage: rest.error ? safeErrorText(rest.error) : null });
   return counts;
 }
 
