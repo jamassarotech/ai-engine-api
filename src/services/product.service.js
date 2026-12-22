@@ -4,6 +4,7 @@ const openaiProvider = require("../providers/openai.provider");
 const shoppingProvider = require("../providers/shopping.provider");
 const { normalizeModelName, cleanIdentifier } = require("../providers/shopping.normalize");
 const trackingService = require("./tracking.service");
+const dealScoreService = require("./deal-score.service");
 const classificationService = require("./classification.service");
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
@@ -45,9 +46,17 @@ async function resolveProduct(rec, queryText) {
   });
 }
 
-async function formatProduct(product, extra = {}) {
+/**
+ * @param {Object} product - Product row
+ * @param {Object} extra - fields merged into the response
+ * @param {?{confidence, pros, cons}} [evidence] - the report being shown; defaults to the latest report recommending the Product
+ */
+async function formatProduct(product, extra = {}, evidence) {
   await productRepository.markViewed(product.id, clock.now());
   const offers = await productRepository.findOffers(product.id);
+  const history = await productRepository.findPriceHistory(product.id);
+  const reportEvidence =
+    evidence === undefined ? await productRepository.findReportEvidence(product.name) : evidence;
   return {
     slug: product.slug,
     name: product.name,
@@ -55,6 +64,7 @@ async function formatProduct(product, extra = {}) {
     gtin: product.gtin,
     ...extra,
     offers: offers.map(formatOffer),
+    dealScore: dealScoreService.compute({ offers, history, evidence: reportEvidence, now: clock.now() }),
   };
 }
 
@@ -237,7 +247,7 @@ async function resolveProductsWithOffers(recommendations = [], queryText = "", h
   return Promise.all(
     recommendations.map(async (rec) => {
       const refreshed = await lookupOffers(rec, queryText, hooks);
-      return formatProduct(refreshed, recommendationExtra(rec));
+      return formatProduct(refreshed, recommendationExtra(rec), hooks.evidence);
     }),
   );
 }
@@ -267,11 +277,11 @@ async function describeProduct(product) {
 /**
  * For a cached report: the Products with their stored Offers (no aggregator call).
  */
-async function getProductsForRecommendations(recommendations = [], queryText = "") {
+async function getProductsForRecommendations(recommendations = [], queryText = "", evidence = null) {
   return Promise.all(
     recommendations.map(async (rec) => {
       const product = await resolveProduct(rec, queryText);
-      return formatProduct(product, recommendationExtra(rec));
+      return formatProduct(product, recommendationExtra(rec), evidence);
     }),
   );
 }

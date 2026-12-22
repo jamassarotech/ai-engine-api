@@ -174,6 +174,27 @@ async function findPriceHistory(productId) {
 
 
 /**
+ * Evidence from the latest Research Report that recommends a Product (by name)
+ * @returns {Promise<?{confidence: string, pros: Array, cons: Array}>}
+ */
+async function findReportEvidence(name) {
+  try {
+    const result = await pool.query(
+      `SELECT confidence, pros_json AS pros, cons_json AS cons
+       FROM query_results
+       WHERE recommendations_json @> jsonb_build_array(jsonb_build_object('name', $1::text))
+       ORDER BY generated_at DESC, id DESC
+       LIMIT 1`,
+      [name],
+    );
+    return result.rows[0] || null;
+  } catch (error) {
+    logger.error("Failed to find report evidence", { error: error.message, name });
+    throw new DatabaseError("Failed to find report evidence", error);
+  }
+}
+
+/**
  * Store the identifiers (model number, GTIN) learned for a Product
  */
 async function setIdentifiers(productId, { modelNumber, gtin }) {
@@ -244,6 +265,7 @@ module.exports = {
   markViewed,
   findRefreshable,
   findPriceHistory,
+  findReportEvidence,
   setIdentifiers,
   replaceUncertainMatches,
   findUncertainMatches,

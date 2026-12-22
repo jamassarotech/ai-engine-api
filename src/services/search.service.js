@@ -278,6 +278,7 @@ async function formatCachedResponse(cachedResult) {
     products: await productService.getProductsForRecommendations(
       result.recommendations_json || [],
       query.original_query,
+      { confidence: result.confidence, pros: result.pros_json, cons: result.cons_json },
     ),
     quotes: result.quotes_json,
     sources: {

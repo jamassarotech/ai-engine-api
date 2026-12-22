@@ -254,7 +254,11 @@ async function runSearchAgent({ query, queryType, spend, onProgress }) {
   const verification = await verifyReport(analysis, all, { spend, maxSpend, failures, emit });
 
   const products = productsEnabled
-    ? await productService.resolveProductsWithOffers(analysis.recommendations, query, hooks)
+    ? await productService.resolveProductsWithOffers(analysis.recommendations, query, {
+        ...hooks,
+        // The report being written is the evidence for each Product's Deal Score sentiment
+        evidence: { confidence: analysis.confidence, pros: analysis.pros, cons: analysis.cons },
+      })
     : [];
   emit({ type: "products", count: products.length });
 

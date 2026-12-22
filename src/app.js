@@ -6,6 +6,7 @@ const { errorHandler, notFoundHandler } = require("./middleware/errorHandler");
 const requireStatsKey = require("./middleware/statsAuth");
 const corsMiddleware = require("./middleware/cors");
 const searchRoutes = require("./routes/search.routes");
+const countsRoutes = require("./routes/counts.routes");
 const statsRoutes = require("./routes/stats.routes");
 const { loadSession } = require("./middleware/sessionAuth");
 const authRoutes = require("./routes/auth.routes");
@@ -52,6 +53,7 @@ app.use("/api", productRoutes);
 app.use("/api/saved", savedRoutes);
 app.use("/api", categoryRoutes);
 app.use("/api", trackingRoutes);
+app.use("/api", countsRoutes);
 app.use("/api/stats", requireStatsKey, statsRoutes);
 app.post("/api/admin/refresh-offers", requireStatsKey, productController.refreshOffers);
 
@@ -80,6 +82,7 @@ app.get("/", (req, res) => {
       },
       categories: "GET /api/categories",
       categoryBySlug: "GET /api/categories/:slug",
+      counts: "GET /api/counts",
       priceHistory: "GET /api/products/:slug/price-history",
       refreshOffers: "POST /api/admin/refresh-offers",
       stats: {
