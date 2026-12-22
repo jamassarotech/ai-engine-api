@@ -7,6 +7,9 @@ const { normalizeFeed } = require("../../../src/providers/feed.normalize");
 const FIXTURES = {
   "https://feeds.test/samsung.xml": "radar-feed-samsung.xml",
   "https://feeds.test/rtings.atom": "radar-feed-rtings.atom",
+  "https://feeds.test/apple.xml": "radar-feed-apple.xml",
+  "https://feeds.test/verge.xml": "radar-feed-verge.xml",
+  "https://feeds.test/lg.xml": "radar-feed-lg.xml",
 };
 const read = (name) => fs.readFileSync(path.join(__dirname, "../../fixtures", name), "utf8");
 
