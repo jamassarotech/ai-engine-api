@@ -3,6 +3,8 @@
  * Pure functions, shared by the provider and the test fake.
  */
 
+const { isWebUrl } = require("../utils/url");
+
 const CURRENCY_SYMBOLS = { "$": "USD", "€": "EUR", "£": "GBP" };
 
 function detectCurrency(priceText) {
@@ -29,15 +31,6 @@ function normalizeModelName(name) {
 function cleanIdentifier(value) {
   const cleaned = String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   return cleaned || null;
-}
-
-/** Offer links are rendered as hrefs: only plain web links are allowed. */
-function isWebUrl(value) {
-  try {
-    return ["http:", "https:"].includes(new URL(value).protocol);
-  } catch {
-    return false;
-  }
 }
 
 /** Specifications arrive as "Label: value" extensions; other extensions (delivery notes) are not specs. */

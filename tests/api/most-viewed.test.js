@@ -1,5 +1,6 @@
 const request = require("supertest");
 const app = require("../../src/app");
+const config = require("../../src/config");
 const clock = require("../../src/utils/clock");
 const outside = require("../support/outside-services");
 const { pool } = require("../../src/db/connection");
@@ -27,7 +28,7 @@ describe("Category page: most-viewed Products", () => {
       { name: "MacBook Air M3", brand: "Apple", category: "tech", productType: "laptops" },
     );
     await request(app).post("/api/search").send({ query: "best oled and laptop" });
-    // Serving the report counts as a view; start every test from zero views
+    // Start every test from zero views
     await pool.query("DELETE FROM product_view_counts");
   });
 
@@ -75,5 +76,20 @@ describe("Category page: most-viewed Products", () => {
     await pool.query(sql);
     await pool.query(sql);
     expect((await mostViewed())[0].views).toBe(2);
+  });
+
+  test("the list is cached for a short while", async () => {
+    const original = config.shortCacheTtlMinutes;
+    config.shortCacheTtlMinutes = 10;
+    try {
+      await view("lg-c4-oled", 1);
+      expect((await mostViewed())[0].views).toBe(1);
+      await view("lg-c4-oled", 2);
+      expect((await mostViewed())[0].views).toBe(1);
+      clock.setNow(T0 + 11 * 60 * 1000);
+      expect((await mostViewed())[0].views).toBe(3);
+    } finally {
+      config.shortCacheTtlMinutes = original;
+    }
   });
 });

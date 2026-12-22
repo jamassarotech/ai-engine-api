@@ -5,6 +5,7 @@ const config = require("../../src/config");
 const outside = require("../support/outside-services");
 const pool = require("../../src/db/connection").pool;
 
+const clock = require("../../src/utils/clock");
 const AUTH = { Authorization: "Bearer test-stats-key" };
 const search = (query) => request(app).post("/api/search").send({ query });
 const related = async (slug) => (await request(app).get(`/api/products/${slug}`)).body.related;
@@ -114,5 +115,43 @@ describe("Product page: related Products and research", () => {
 
       expect((await related("acme-widget-3000")).radarEntries).toEqual([]);
     });
+  });
+
+  test("a Radar Entry is found even when many newer entries of other Categories exist", async () => {
+    await search("is lg c4 worth it");
+    const { rows } = await pool.query("SELECT (SELECT id FROM categories WHERE slug = 'tvs') AS tvs, (SELECT id FROM categories WHERE slug = 'tech') AS tech");
+    await pool.query(
+      `INSERT INTO radar_entries (category_id, title, summary, source_portal, source_url, published_at, status)
+       VALUES ($1, 'LG C4 OLED price cut', 'Cheaper', 'Portal', 'https://p.example/old', NOW() - interval '30 days', 'live')`,
+      [rows[0].tvs],
+    );
+    await pool.query(
+      `INSERT INTO radar_entries (category_id, title, summary, source_portal, source_url, published_at, status)
+       SELECT $1, 'Laptop news ' || g, 'x', 'Portal', 'https://p.example/n' || g, NOW() - g * interval '1 minute', 'live'
+       FROM generate_series(1, 250) g`,
+      [rows[0].tech],
+    );
+
+    expect((await related("lg-c4-oled")).radarEntries.map((e) => e.sourceUrl)).toEqual(["https://p.example/old"]);
+  });
+
+  test("a Product's Radar matches are cached for a short while", async () => {
+    const original = config.shortCacheTtlMinutes;
+    config.shortCacheTtlMinutes = 10;
+    clock.setNow("2026-02-01T10:00:00Z");
+    try {
+      await search("is lg c4 worth it");
+      expect((await related("lg-c4-oled")).radarEntries).toEqual([]);
+      await pool.query(
+        `INSERT INTO radar_entries (category_id, title, summary, source_portal, source_url, published_at, status)
+         VALUES ((SELECT id FROM categories WHERE slug = 'tvs'), 'LG C4 OLED deal', 'x', 'Portal', 'https://p.example/new', NOW(), 'live')`,
+      );
+      expect((await related("lg-c4-oled")).radarEntries).toEqual([]);
+      clock.setNow("2026-02-01T10:11:00Z");
+      expect((await related("lg-c4-oled")).radarEntries).toHaveLength(1);
+    } finally {
+      config.shortCacheTtlMinutes = original;
+      clock.reset();
+    }
   });
 });

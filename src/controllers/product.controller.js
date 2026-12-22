@@ -7,7 +7,8 @@ const productEvidenceService = require("../services/product-evidence.service");
  */
 async function getBySlug(req, res, next) {
   try {
-    res.status(200).json(await productService.getProductBySlug(req.params.slug));
+    const visitor = { ip: req.ip, userAgent: req.get("user-agent"), method: req.method };
+    res.status(200).json(await productService.getProductBySlug(req.params.slug, visitor));
   } catch (error) {
     next(error);
   }

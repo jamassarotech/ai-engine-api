@@ -1,6 +1,7 @@
 const { pool } = require("../db/connection");
 const { DatabaseError } = require("../utils/errors");
 const logger = require("../utils/logger");
+const { reportRecommends } = require("./report-match");
 
 /**
  * Product Evidence Repository
@@ -17,12 +18,13 @@ async function findBestReport(name) {
   try {
     const result = await pool.query(
       `SELECT q.id AS query_id, q.slug AS query_slug, q.original_query,
+              jsonb_array_length(r.recommendations_json) AS recommendation_count,
               r.generated_at, r.confidence, r.pros_json, r.cons_json, r.warnings_json, r.quotes_json,
               COALESCE(r.agent_metadata_json->'verification'->>'unverified', 'false') <> 'true'
                 AND r.agent_metadata_json->'verification' IS NOT NULL AS verified
        FROM query_results r
        JOIN queries q ON q.id = r.query_id
-       WHERE r.recommendations_json @> jsonb_build_array(jsonb_build_object('name', $1::text))
+       WHERE ${reportRecommends(1)}
        ORDER BY verified DESC, r.generated_at DESC, r.id DESC
        LIMIT 1`,
       [name],
