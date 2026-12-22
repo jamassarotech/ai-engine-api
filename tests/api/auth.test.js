@@ -48,6 +48,47 @@ describe("Magic-link sign-in", () => {
     expect(me.body.user).toMatchObject({ email: "ana@example.com" });
   });
 
+  describe("return target", () => {
+    const cases = require("../fixtures/return-path-cases.json");
+
+    const linkFor = async (returnTo) => {
+      const res = await request(app).post("/api/auth/magic-link").send({ email: "ana@example.com", returnTo });
+      expect(res.status).toBe(202);
+      return lastEmail().link;
+    };
+
+    test("a same-site path is carried in the emailed link", async () => {
+      const link = await linkFor("/products/oled-tv?tab=offers");
+      expect(link.searchParams.get("next")).toBe("/products/oled-tv?tab=offers");
+      expect(link.searchParams.get("token")).toBeTruthy();
+    });
+
+    test.each(cases.reject.map((v) => [JSON.stringify(v).slice(0, 40), v]))("shared hostile value %s is ignored", async (_name, value) => {
+      const link = await linkFor(value);
+      expect(link.searchParams.has("next")).toBe(false);
+    });
+
+    test.each(cases.accept.map((v) => [v, v]))("shared safe value %s is carried, query string included", async (_name, value) => {
+      expect((await linkFor(value)).searchParams.get("next")).toBe(value);
+    });
+
+    test.each([
+      ["another site", "https://evil.example/phish"],
+      ["a protocol-relative URL", "//evil.example"],
+      ["a backslash trick", "/\\evil.example"],
+      ["a non-path value", "javascript:alert(1)"],
+      ["a relative value", "products/x"],
+      ["a control character", "/a\nb"],
+      ["a too-long value", "/" + "a".repeat(600)],
+      ["an auth page", "/auth/signin"],
+      ["a non-string", 42],
+    ])("%s is ignored and the link has no return target", async (_name, value) => {
+      const link = await linkFor(value);
+      expect(link.searchParams.has("next")).toBe(false);
+      expect(link.searchParams.get("token")).toBeTruthy();
+    });
+  });
+
   test("a link works only once", async () => {
     await requestLink("ana@example.com");
     const { token } = lastEmail();

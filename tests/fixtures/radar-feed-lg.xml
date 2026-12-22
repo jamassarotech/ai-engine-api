@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
-    <title>RTINGS</title>
+    <title>Example Tech News</title>
     <item>
       <title>LG C4 gets a price cut ahead of the new models</title>
-      <link>https://www.rtings.com/tv/news/lg-c4-price-cut</link>
+      <link>https://www.example-tech.test/tv/news/lg-c4-price-cut</link>
       <pubDate>Fri, 18 Dec 2026 10:00:00 GMT</pubDate>
       <description>The LG C4 OLED TV is now cheaper as new models near launch.</description>
     </item>
     <item>
       <title>Hisense shows a new Mini LED range</title>
-      <link>https://www.rtings.com/tv/news/hisense-mini-led</link>
+      <link>https://www.example-tech.test/tv/news/hisense-mini-led</link>
       <pubDate>Thu, 17 Dec 2026 10:00:00 GMT</pubDate>
       <description>Hisense announced a new Mini LED range.</description>
     </item>

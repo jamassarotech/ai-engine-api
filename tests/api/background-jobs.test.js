@@ -2,6 +2,7 @@ const request = require("supertest");
 const app = require("../../src/app");
 const config = require("../../src/config");
 const clock = require("../../src/utils/clock");
+const { ProviderError } = require("../../src/utils/errors");
 const outside = require("../support/outside-services");
 
 const HOUR = 3600 * 1000;
@@ -102,6 +103,68 @@ describe("GET /api/admin/job-runs", () => {
     expect(runs[0]).toMatchObject({ status: "partial", counts: { sources: 2, failedSources: 1 }, error: "feed down" });
     expect((await jobRuns("?job=offer_refresh")).body.runs).toHaveLength(1);
     expect((await jobRuns("?limit=0")).status).toBe(400);
+  });
+
+  test("a Radar ingestion run records, per Source, how many items it fetched or that it failed with the HTTP status", async () => {
+    outside.feed.fetchFeed.use(async (url) => {
+      if (url.includes("samsung")) throw new ProviderError(`Failed to read feed ${url}`, "feed", { response: { status: 404 } });
+      return [];
+    });
+    await ingest();
+
+    const [run] = (await jobRuns("?job=radar_ingest")).body.runs;
+    expect(run.counts.sourceResults).toEqual([
+      { source: "Samsung Newsroom", status: "failed", httpStatus: 404, error: "ProviderError" },
+      { source: "Example Tech News", status: "ok", fetched: 0 },
+    ]);
+  });
+
+  test("a Source that returns items reports how many it fetched, and the other Sources still run after a failure", async () => {
+    outside.feed.fetchFeed.use(async (url) => {
+      if (url.includes("samsung")) throw new Error("socket hang up");
+      return [{ title: "Example Tech News item", url: "https://www.example-tech.test/tv/x", publishedAt: "2026-12-17T10:00:00.000Z", text: "Body text." }];
+    });
+    const res = await ingest();
+
+    expect(res.body.published).toBe(1);
+    const [run] = (await jobRuns("?job=radar_ingest")).body.runs;
+    expect(run.counts.sourceResults).toEqual([
+      { source: "Samsung Newsroom", status: "failed", httpStatus: null, error: "Error" },
+      { source: "Example Tech News", status: "ok", fetched: 1 },
+    ]);
+  });
+
+  test("a failing Source never leaks its feed URL (token, credentials) or an unbounded message", async () => {
+    const secretUrl = "https://user:hunter2@feeds.test/samsung.xml?token=SECRET123";
+    outside.feed.fetchFeed.use(async (url) => {
+      if (url.includes("samsung")) throw new ProviderError(`Failed to read feed ${secretUrl} ${"x".repeat(900)}`, "feed", { response: { status: 500 } });
+      return [];
+    });
+    await ingest();
+
+    const [run] = (await jobRuns("?job=radar_ingest")).body.runs;
+    const stored = JSON.stringify(run);
+    expect(stored).not.toMatch(/SECRET123|hunter2|feeds\.test\/samsung/);
+    expect(run.error.length).toBeLessThanOrEqual(200);
+    expect(run.counts.error.length).toBeLessThanOrEqual(200);
+  });
+
+  test("Sources not reached because the budget ran out are listed as skipped, each Source once", async () => {
+    const original = config.dailyBudgetUSD;
+    config.dailyBudgetUSD = 0.0005;
+    outside.feed.fetchFeed.use(async (url) => [
+      { title: `Item for ${url}`, url: url.includes("samsung") ? "https://news.samsung.com/us/a" : "https://www.example-tech.test/tv/a", publishedAt: "2026-12-17T10:00:00.000Z", text: "Body text." },
+      { title: `Second ${url}`, url: url.includes("samsung") ? "https://news.samsung.com/us/b" : "https://www.example-tech.test/tv/b", publishedAt: "2026-12-16T10:00:00.000Z", text: "Other body." },
+    ]);
+    try {
+      await ingest();
+    } finally {
+      config.dailyBudgetUSD = original;
+    }
+    const [run] = (await jobRuns("?job=radar_ingest")).body.runs;
+    const results = run.counts.sourceResults;
+    expect(results.map((r) => r.source)).toEqual(["Samsung Newsroom", "Example Tech News"]);
+    expect(results[1]).toEqual({ source: "Example Tech News", status: "skipped", reason: "budget" });
   });
 
   test("a run that throws is recorded as failed", async () => {

@@ -6,7 +6,7 @@ const { normalizeFeed } = require("../../../src/providers/feed.normalize");
 // Raw RSS/Atom fixtures by feed URL; the real normalizer turns them into items. Never live.
 const FIXTURES = {
   "https://feeds.test/samsung.xml": "radar-feed-samsung.xml",
-  "https://feeds.test/rtings.atom": "radar-feed-rtings.atom",
+  "https://feeds.test/example.atom": "radar-feed-example.atom",
   "https://feeds.test/apple.xml": "radar-feed-apple.xml",
   "https://feeds.test/verge.xml": "radar-feed-verge.xml",
   "https://feeds.test/lg.xml": "radar-feed-lg.xml",

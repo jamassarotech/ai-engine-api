@@ -175,7 +175,8 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 
 Passwordless. All under `/api/auth`; the session token is opaque and sent as `Authorization: Bearer <sessionToken>` (the frontend is on another origin, so no cookies).
 
-- `POST /api/auth/magic-link` `{ email }` returns 202 and emails a single-use link (`<SITE_URL>/auth/verify?token=...`, expires after `LOGIN_TOKEN_TTL_MINUTES`).
+- `POST /api/auth/magic-link` `{ email, returnTo? }` returns 202 and emails a single-use link (`<SITE_URL>/auth/verify?token=...`, expires after `LOGIN_TOKEN_TTL_MINUTES`).
+  - `returnTo` is the page the shopper signed in from. Only a same-site path (starts with a single `/`, no `\`, control characters, `//` or dot segments in the path, no percent-encoded `/`, `\`, `.` or control characters in the path, at most 500 characters, not under `/auth` in any letter case) is accepted, with its query string and fragment; it is added to the link as `&next=<path>` so it works from any tab or browser. Anything else is silently ignored (the link has no `next`). The same rule is mirrored in the web app and both are tested against `tests/fixtures/return-path-cases.json`. `returnTo` and `next` are redacted from logs.
 - `POST /api/auth/verify` `{ token, anonymousUserId? }` returns `{ sessionToken, user }`; the browser's anonymous userId (UUID v4) has its search history moved onto the account.
 - `GET /api/auth/me` returns `{ user }`; `POST /api/auth/sign-out` ends the session (204).
 - An account's history (`GET /api/users/:userId/searches`, where `:userId` is the account id) and searches made as that account need that account's session.
@@ -205,7 +206,7 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 
 ## Categories
 
-- `GET /api/categories` returns `[{ slug, name, productTypes: [{slug, name}], brands: [{slug, name}] }]` (TVs, Tech).
+- `GET /api/categories` returns `[{ slug, name, productTypes: [{slug, name}], brands: [{slug, name}] }]` (TVs, Tech, Video Games).
 - `GET /api/categories/:slug?brand=<slug>&type=<slug>` returns the Category plus `products: [{ slug, name, brand, productType }]`, filtered by Brand and/or product type (404 if the Category is unknown).
 - `GET /api/products/:slug` also returns `brand`, `category` and `productType` (`null` when unclassified).
 - Products get these from the research report (the AI returns `brand`, `category`, `productType` per recommendation), falling back to the Query and the Product name. Existing Products stay valid with nulls. Migration `050_` seeds the reference data idempotently.
@@ -233,6 +234,7 @@ Signed-in shoppers only (`Authorization: Bearer <sessionToken>`, else 401). A sh
 - The approved Sources are config: `src/config/radar-portals.json` (or the file named by `RADAR_PORTALS_FILE`), each with `name`, `feedUrl` (RSS/Atom), `category` (Category slug), optional `domains` (hosts that may be cited; defaults to the feed host) and optional `brand` (Brand slug). Adding a Source needs no code change. A Source's `brand` is set on its entries; for general Sources the Brand is detected from the entry title, or proposed by the model and accepted only if it is a Brand known to the Category (`category_brands`) **and** the item itself names it.
 - Ingestion runs from an in-process timer every `RADAR_INGEST_INTERVAL_MINUTES` (default 60, `0` disables) and on demand with `POST /api/admin/ingest-radar` and the `STATS_API_KEY` bearer credential. It is idempotent per source URL. `RADAR_MAX_ITEMS_PER_PORTAL` caps items read per Source per run. The result is `{sources, failedSources, considered, published, merged, skipped, rejected, failed, budgetExhausted, aiCostUSD, status}`.
 - AI spend: every ingestion run writes its spend to `search_logs` as `radar:ingest`, and the daily and monthly budgets are checked before every item; when one is used up the run stops and says so (`budgetExhausted: true`, status `partial`).
+- Video Games is the third Category (migration `200_`): product types consoles, handhelds, accessories; Radar Sources The Verge (Games), PlayStation Blog (Brand Sony) and Xbox Wire (Brand Microsoft). Product lines such as PlayStation or Xbox are matched to their Brand from the Product's name.
 - Feeds are fetched without following redirects to hosts other than the feed's own host or the Source's approved domains (http/https only).
 - `GET /api/radar?category=&brand=&limit=` returns `{entries: [...]}` of live entries, newest first (limit default 20, max 100). Each entry also carries `relatedProducts: [{slug,name}]` and `relatedReports: [{slug,title}]`, matched deterministically at read time: the Product's name (or short model name) is mentioned in the entry title/summary and Category/Brand do not contradict; reports are those recommending the matched Products.
 - Each entry also carries `sources: [{portal, url, modelConfirmed}]` (all cited sources; `sourcePortal`/`sourceUrl` stay the first one). Duplicates merge at ingestion: a new item from another Source (on that Source's own domain), in the same Category, published within `RADAR_MERGE_WINDOW_HOURS` (default 72) of an existing entry, whose normalized title tokens overlap at least `RADAR_MERGE_MIN_OVERLAP` (default 0.5, Jaccard) is confirmed by the model (`confirmRadarDuplicate`); if confirmed its source is added to that entry (with `modelConfirmed: true`) instead of publishing a new one (ingest counts gain `merged`).
@@ -242,7 +244,7 @@ Signed-in shoppers only (`Authorization: Bearer <sessionToken>`, else 401). A sh
 
 Everything under `/api/admin` needs `Authorization: Bearer <STATS_API_KEY>`: `POST /refresh-offers`, `POST /ingest-radar`, `GET /radar/reported`, `POST /radar/:id/restore`, and `GET /job-runs?limit=&job=` (default 50, max 200).
 
-`GET /api/admin/job-runs` returns `{runs: [{id, job, status, startedAt, finishedAt, counts, error}]}`, newest first. Every run of the Offer refresh (`offer_refresh`) and Radar ingestion (`radar_ingest`) is recorded in the `job_runs` table (migration `140_`): `status` is `ok`, `partial` (some Products/feeds/items failed, or a budget ran out) or `failed` (everything failed, or the run threw; `error` carries the message). Check it after deploys and when a feed or the aggregator misbehaves.
+`GET /api/admin/job-runs` returns `{runs: [{id, job, status, startedAt, finishedAt, counts, error}]}`, newest first. Every run of the Offer refresh (`offer_refresh`) and Radar ingestion (`radar_ingest`) is recorded in the `job_runs` table (migration `140_`): `status` is `ok`, `partial` (some Products/feeds/items failed, or a budget ran out) or `failed` (everything failed, or the run threw; `error` carries the message). A Radar run's `counts.sourceResults` gives the outcome per Source (`{source, status: "ok", fetched}` or `{source, status: "failed", httpStatus, error}`, with `error` a short error class, never the message or feed URL; or `{source, status: "skipped", reason: "budget"}` when the budget ran out before it); one failing Source does not stop the others. Error text stored in `job_runs` and `search_logs` has URLs removed and is cut to 200 characters. Check it after deploys and when a feed or the aggregator misbehaves.
 
 ## Not built yet
 
@@ -255,7 +257,7 @@ User stories from the spec that are not in any ticket's acceptance criteria and 
 
 ## Before production
 
-- [ ] Verify every feed URL in `src/config/radar-portals.json` returns a valid RSS/Atom feed (they could not be checked live when written), and fix or remove the ones that do not. Check `GET /api/admin/job-runs` after the first ingestion.
+- [x] Radar feeds were verified live on 2026-12-22: Samsung Newsroom, Apple Newsroom, The Verge (TV, Tech and Games), Engadget, PlayStation Blog and Xbox Wire return entries. RTINGS (no public feed found; both feeds returned 404) and Engadget Mobile (403) were removed. Re-verify when you add a Source, and check `GET /api/admin/job-runs` after the first ingestion: each `radar_ingest` run lists `counts.sourceResults`, one entry per Source with `fetched` items or `failed` with the `httpStatus`, so a Source that stops working shows up there.
 - [ ] Set `RESEND_API_KEY` and `EMAIL_FROM` (the console email provider refuses to run in production), `STATS_API_KEY`, `ALLOWED_ORIGINS`, `SITE_URL`.
 - [ ] Set `AFFILIATE_VENDORS` to the Vendors you actually have affiliate links with.
 - [ ] Product images are shown from third-party hosts: when you set a Content-Security-Policy on the frontend host, allow `img-src` for the shopping aggregator's image hosts (or `https:`). There is deliberately no per-host allowlist in the API: the aggregator returns many retailer CDNs, so a list would silently drop real images; the API only keeps http(s) URLs up to 2048 characters.
@@ -272,32 +274,32 @@ User stories from the spec that are not in any ticket's acceptance criteria and 
 - [x] Validators with Zod
 - [x] Slug generator
 
-### 🔄 Phase 2: Database Layer (NEXT)
-- [ ] Query repository
-- [ ] Result repository
-- [ ] Source repository
-- [ ] Log repository
+### ✅ Phase 2: Database Layer (COMPLETED)
+- [x] Query repository
+- [x] Result repository
+- [x] Source repository
+- [x] Log repository
 
-### 🔄 Phase 3: External Providers
-- [ ] YouTube provider
-- [ ] Reddit provider
+### ✅ Phase 3: External Providers
+- [x] YouTube provider
+- [x] Reddit provider
 
-### 🔄 Phase 4: AI Integration
-- [ ] OpenAI provider with structured outputs
+### ✅ Phase 4: AI Integration
+- [x] OpenAI provider with structured outputs
 
-### 🔄 Phase 5: Services Layer
-- [ ] Normalization service
-- [ ] Cache service
-- [ ] Analysis service
-- [ ] Search service
+### ✅ Phase 5: Services Layer
+- [x] Normalization service
+- [x] Cache service
+- [x] Analysis service (the research agent, `agent.service.js`)
+- [x] Search service
 
-### 🔄 Phase 6: API Layer
-- [ ] Search controller
-- [ ] Search routes
-- [ ] Error handler middleware
-- [ ] Request logger middleware
-- [ ] App setup
-- [ ] Server entry point
+### ✅ Phase 6: API Layer
+- [x] Search controller
+- [x] Search routes
+- [x] Error handler middleware
+- [x] Request logger middleware
+- [x] App setup
+- [x] Server entry point
 
 ### 🔄 Phase 7: Testing & Refinement
 - [ ] Manual testing

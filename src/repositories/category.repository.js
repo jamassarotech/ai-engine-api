@@ -76,7 +76,7 @@ function findClassificationData() {
     const [categories, brands, types, links] = await Promise.all([
       pool.query("SELECT id, slug FROM categories"),
       pool.query("SELECT id, slug, name FROM brands"),
-      pool.query("SELECT id, category_id, slug, name FROM product_types"),
+      pool.query("SELECT id, category_id, slug, name FROM product_types ORDER BY id"),
       pool.query("SELECT category_id, brand_id FROM category_brands"),
     ]);
     return { categories: categories.rows, brands: brands.rows, types: types.rows, links: links.rows };

@@ -10,6 +10,7 @@ const costMonitorService = require("./cost-monitor.service");
 const jobRunService = require("./job-run.service");
 const { createSpendTracker } = require("../utils/spend-tracker");
 const { JOBS } = require("../utils/constants");
+const { safeErrorText, errorClassOf } = require("../utils/safe-error");
 const { ValidationError, NotFoundError } = require("../utils/errors");
 
 /**
@@ -151,11 +152,18 @@ async function processItem(item, source, ids, hooks) {
   return inserted ? "published" : "skipped";
 }
 
+/** The HTTP status behind a failed feed read (the provider wraps the axios error), or null. */
+const httpStatusOf = (error) => {
+  const status = error?.originalError?.response?.status;
+  return Number.isInteger(status) ? status : null;
+};
+
 /**
  * Read every approved Source feed and publish new Radar Entries. Idempotent per source URL.
  * The AI spend of the run is written to search_logs as "radar:ingest" and the daily and monthly
  * budgets are checked before every item; when one is used up the run stops (`budgetExhausted`).
- * Every run is recorded in job_runs.
+ * Every run is recorded in job_runs, with the outcome per Source (`sourceResults`: items fetched, or
+ * the failure with its HTTP status), so a Source that stops working is visible.
  * @returns {Promise<{sources: number, failedSources: number, considered: number, published: number, merged: number, skipped: number, rejected: number, failed: number, budgetExhausted: boolean, aiCostUSD: number, status: string}>}
  */
 function ingestAll() {
@@ -164,7 +172,8 @@ function ingestAll() {
 
 async function runIngest() {
   const sources = loadSources();
-  const result = { sources: sources.length, failedSources: 0, considered: 0, published: 0, merged: 0, skipped: 0, rejected: 0, failed: 0, budgetExhausted: false };
+  const sourceResults = [];
+  const result = { sources: sources.length, sourceResults, failedSources: 0, considered: 0, published: 0, merged: 0, skipped: 0, rejected: 0, failed: 0, budgetExhausted: false };
   const spend = createSpendTracker();
   const hooks = { onUsage: (usage) => spend.add(usage) };
   const startedAt = Date.now();
@@ -172,13 +181,20 @@ async function runIngest() {
 
   try {
     for (const source of sources) {
-      if (result.budgetExhausted) break;
+      if (result.budgetExhausted) {
+        sourceResults.push({ source: source.name, status: "skipped", reason: "budget" });
+        continue;
+      }
+      let sourceEntry = null;
       try {
         const categoryId = await radarRepository.findCategoryId(source.category);
         if (!categoryId) throw new Error(`unknown Category "${source.category}"`);
         const brandId = source.brand ? await radarRepository.findBrandId(source.brand) : null;
         const knownBrands = brandId ? [] : await radarRepository.listCategoryBrands(source.category);
-        const items = (await feedProvider.fetchFeed(source.feedUrl, { allowedDomains: source.domains }))
+        const fetched = await feedProvider.fetchFeed(source.feedUrl, { allowedDomains: source.domains });
+        sourceEntry = { source: source.name, status: "ok", fetched: fetched.length };
+        sourceResults.push(sourceEntry);
+        const items = fetched
           .slice()
           .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)))
           .slice(0, config.radarMaxItemsPerPortal);
@@ -193,14 +209,18 @@ async function runIngest() {
             result[await processItem(item, source, { categoryId, brandId, knownBrands }, hooks)]++;
           } catch (error) {
             result.failed++;
-            lastError = error.message;
-            logger.error("Radar item failed", { source: source.name, url: item.url, error: error.message });
+            lastError = safeErrorText(error);
+            logger.error("Radar item failed", { source: source.name, url: item.url, error: lastError });
           }
         }
       } catch (error) {
         result.failedSources++;
-        lastError = error.message;
-        logger.error("Radar source failed", { source: source.name, error: error.message });
+        lastError = safeErrorText(error);
+        const failure = { source: source.name, status: "failed", httpStatus: httpStatusOf(error), error: errorClassOf(error) };
+        // a Source appears once: a late failure replaces its "ok" entry
+        if (sourceEntry) Object.keys(sourceEntry).forEach((k) => delete sourceEntry[k]);
+        if (sourceEntry) Object.assign(sourceEntry, failure); else sourceResults.push(failure);
+        logger.error("Radar source failed", { source: source.name, httpStatus: failure.httpStatus, error: failure.error });
       }
     }
   } finally {

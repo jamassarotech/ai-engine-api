@@ -65,12 +65,13 @@ const productPickSchema = z.object({
     .string()
     .nullable()
     .describe('Manufacturer of the product (e.g., "LG", "Apple"), or null if unknown'),
+  // The AI output contract: keep in step with the Category migrations and TYPE_KEYWORDS (classification.service.js)
   category: z
-    .enum(["tvs", "tech"])
+    .enum(["tvs", "tech", "video-games"])
     .nullable()
-    .describe("tvs for televisions; tech for laptops and smartphones; null for anything else"),
+    .describe("tvs for televisions; tech for laptops and smartphones; video-games for consoles, handhelds and gaming accessories; null for anything else"),
   productType: z
-    .enum(["tvs", "laptops", "smartphones"])
+    .enum(["tvs", "laptops", "smartphones", "consoles", "handhelds", "accessories"])
     .nullable()
     .describe("Product type within the category, or null if it is none of these"),
 });

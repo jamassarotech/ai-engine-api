@@ -75,12 +75,36 @@ describe("cache window and the host time zone", () => {
   test("a Research Report 20 hours old is still served from the cache, one 25 hours old is researched again", async () => {
     await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
 
-    await pool.query("UPDATE queries SET created_at = created_at - INTERVAL '20 hours'");
+    await pool.query("UPDATE query_results SET generated_at = generated_at - INTERVAL '20 hours'");
     const fresh = await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
     expect(fresh.body.metadata.cached).toBe(true);
 
-    await pool.query("UPDATE queries SET created_at = created_at - INTERVAL '5 hours'");
+    await pool.query("UPDATE query_results SET generated_at = generated_at - INTERVAL '5 hours'");
     const stale = await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
     expect(stale.body.metadata.cached).toBe(false);
+  });
+
+  test("a Query re-researched on day 2 is served from the cache a few hours later", async () => {
+    await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
+
+    await pool.query("UPDATE queries SET created_at = created_at - INTERVAL '30 hours'");
+    await pool.query("UPDATE query_results SET generated_at = generated_at - INTERVAL '30 hours'");
+    const again = await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
+    expect(again.body.metadata.cached).toBe(false);
+
+    await pool.query("UPDATE queries SET created_at = created_at - INTERVAL '3 hours'");
+    await pool.query("UPDATE query_results SET generated_at = generated_at - INTERVAL '3 hours'");
+    const later = await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
+    expect(later.body.metadata.cached).toBe(true);
+    const calls = outside.openai.agentStep.calls.length;
+    await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
+    expect(outside.openai.agentStep.calls).toHaveLength(calls);
+  });
+
+  test("a Query whose newest Research Report is older than the window is researched again", async () => {
+    await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
+    await pool.query("UPDATE query_results SET generated_at = generated_at - INTERVAL '25 hours'");
+    const res = await request(app).post("/api/search").send({ query: "is lg c4 worth it" });
+    expect(res.body.metadata.cached).toBe(false);
   });
 });
