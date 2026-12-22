@@ -1,4 +1,5 @@
 const OpenAI = require("openai");
+const { z } = require("zod");
 const { zodResponseFormat } = require("openai/helpers/zod");
 const config = require("../config");
 const logger = require("../utils/logger");
@@ -358,8 +359,79 @@ async function matchListings(product, listings, options = {}) {
   }
 }
 
+const radarDraftSchema = z.object({
+  summary: z.string().describe("Two or three sentences restating the source item; no claim that is not in it"),
+  quote: z.string().nullable().describe("One sentence copied exactly from the source item, or null"),
+  sourceUrl: z.string().describe("The URL of the source item the summary is based on"),
+});
+const radarVerdictSchema = z.object({
+  addsClaims: z.boolean().describe("True if the summary states anything the source item does not support"),
+  unsupported: z.array(z.string()).describe("The unsupported claims"),
+});
+
+/**
+ * Radar: write a summary (and an optional verbatim quote) for one feed item.
+ * The caller enforces the ADR 0002 guardrails on the result; this never publishes anything.
+ * @param {{title: string, url: string, text: string}} item
+ * @param {{name: string}} portal
+ * @returns {Promise<{summary: string, quote: string|null, sourceUrl: string}>}
+ */
+async function writeRadarEntry(item, portal, options = {}) {
+  const { model = "gpt-4o-mini" } = options;
+  try {
+    const completion = await getClient().chat.completions.create({
+      model,
+      temperature: 0,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You write entries for a tech radar. Restate the source item in two or three neutral sentences. Add no claim, number, date or opinion that is not in the source item. If you quote, copy one sentence exactly, character for character, or give null. Cite the item's own URL.",
+        },
+        { role: "user", content: `Portal: ${portal.name}\nURL: ${item.url}\nTitle: ${item.title}\n\n${item.text}` },
+      ],
+      response_format: zodResponseFormat(radarDraftSchema, "radar_entry"),
+    });
+    const content = completion.choices[0]?.message?.content;
+    if (!content) throw new AIError("No response from OpenAI");
+    return radarDraftSchema.parse(JSON.parse(content));
+  } catch (error) {
+    return handleOpenAIError(error, item.title);
+  }
+}
+
+/**
+ * Radar verification step: does the summary add any claim the source item does not support?
+ * @returns {Promise<{addsClaims: boolean, unsupported: string[]}>}
+ */
+async function verifyRadarSummary(summary, item, options = {}) {
+  const { model = "gpt-4o-mini" } = options;
+  try {
+    const completion = await getClient().chat.completions.create({
+      model,
+      temperature: 0,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You fact-check a summary against its source item. Flag the summary if it states anything (fact, figure, date, name, causal claim) that the source item does not support.",
+        },
+        { role: "user", content: `Source item:\n${item.title}\n${item.text}\n\nSummary:\n${summary}` },
+      ],
+      response_format: zodResponseFormat(radarVerdictSchema, "radar_verdict"),
+    });
+    const content = completion.choices[0]?.message?.content;
+    if (!content) throw new AIError("No response from OpenAI");
+    return radarVerdictSchema.parse(JSON.parse(content));
+  } catch (error) {
+    return handleOpenAIError(error, item.title);
+  }
+}
+
 module.exports = {
   generateAnalysis,
   matchListings,
+  writeRadarEntry,
+  verifyRadarSummary,
   testCompletion,
 };

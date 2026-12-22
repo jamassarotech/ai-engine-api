@@ -183,6 +183,12 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 
 ## 🏗️ Implementation Phases
 
+
+### Tech Radar
+- Radar Entries are published automatically from approved portal feeds (RSS/Atom only, no scraping), under the ADR 0002 guardrails, enforced in code after the model call: the entry must cite its feed item URL on an approved portal domain, the verification step must not flag the summary as adding claims (otherwise rejected), and a quote is kept only if it is verbatim in the source item (otherwise dropped).
+- The approved portals are config: `src/config/radar-portals.json` (or the file named by `RADAR_PORTALS_FILE`), each with `name`, `feedUrl`, `category` (slug), optional `domains` and `brand`. Adding a portal needs no code change. The shipped TVs feed URLs are examples to verify.
+- Ingestion runs from an in-process timer every `RADAR_INGEST_INTERVAL_MINUTES` (default 60, `0` disables) and on demand with `POST /api/admin/ingest-radar` and the `STATS_API_KEY` bearer credential (returns counts). It is idempotent per source URL. `RADAR_MAX_ITEMS_PER_PORTAL` caps items read per portal per run.
+- `GET /api/radar?category=&brand=&limit=` returns `{entries: [...]}` of live entries, newest first (limit default 20, max 100).
 ### ✅ Phase 1: Foundation (COMPLETED)
 - [x] npm dependencies installed
 - [x] Folder structure created

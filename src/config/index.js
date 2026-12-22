@@ -59,6 +59,10 @@ const config = {
   offerRefreshViewWindowHours: parseFloat(process.env.OFFER_REFRESH_VIEW_WINDOW_HOURS || "168"),
   offerRefreshMaxProducts: parseInt(process.env.OFFER_REFRESH_MAX_PRODUCTS || "50", 10),
   offerRefreshIntervalMinutes: parseFloat(process.env.OFFER_REFRESH_INTERVAL_MINUTES || "60"),
+  // Tech Radar ingestion (ADR 0002): approved portal list file, timer interval (0 = off), items read per portal per run
+  radarPortalsFile: process.env.RADAR_PORTALS_FILE || require("path").join(__dirname, "radar-portals.json"),
+  radarIngestIntervalMinutes: parseFloat(process.env.RADAR_INGEST_INTERVAL_MINUTES || "60"),
+  radarMaxItemsPerPortal: parseInt(process.env.RADAR_MAX_ITEMS_PER_PORTAL || "20", 10),
   // Bearer credential required by /api/stats/*; when empty, stats endpoints refuse everyone
   statsApiKey: process.env.STATS_API_KEY || "",
 

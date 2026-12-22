@@ -11,6 +11,8 @@ const { loadSession } = require("./middleware/sessionAuth");
 const authRoutes = require("./routes/auth.routes");
 const productRoutes = require("./routes/product.routes");
 const categoryRoutes = require("./routes/category.routes");
+const radarRoutes = require("./routes/radar.routes");
+const radarController = require("./controllers/radar.controller");
 const productController = require("./controllers/product.controller");
 
 /**
@@ -48,8 +50,10 @@ app.use("/api/auth", authRoutes);
 app.use("/api", loadSession, searchRoutes);
 app.use("/api", productRoutes);
 app.use("/api", categoryRoutes);
+app.use("/api", radarRoutes);
 app.use("/api/stats", requireStatsKey, statsRoutes);
 app.post("/api/admin/refresh-offers", requireStatsKey, productController.refreshOffers);
+app.post("/api/admin/ingest-radar", requireStatsKey, radarController.ingest);
 
 // Root endpoint
 app.get("/", (req, res) => {
@@ -72,6 +76,8 @@ app.get("/", (req, res) => {
       categoryBySlug: "GET /api/categories/:slug",
       priceHistory: "GET /api/products/:slug/price-history",
       refreshOffers: "POST /api/admin/refresh-offers",
+      radar: "GET /api/radar",
+      ingestRadar: "POST /api/admin/ingest-radar",
       stats: {
         cost: "GET /api/stats/cost",
         budget: "GET /api/stats/budget",
