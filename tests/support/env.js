@@ -17,3 +17,4 @@ process.env.DOTENV_CONFIG_QUIET = "true";
 // Lock-down configuration used by tests/api/lock-down.test.js
 process.env.ALLOWED_ORIGINS = "http://localhost:3001,https://deal-advisor.example.app";
 process.env.STATS_API_KEY = "test-stats-key";
+process.env.SITE_URL = "https://deal-advisor.example.app";

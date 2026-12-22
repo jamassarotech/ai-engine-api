@@ -1,6 +1,7 @@
 const { execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const net = require("net");
 const { Client } = require("pg");
 const db = require("./test-db");
 
@@ -29,9 +30,24 @@ async function waitForPostgres() {
   }
 }
 
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
 module.exports = async () => {
-  // Remove a leftover container from an interrupted run.
-  try { docker("rm", "-f", db.CONTAINER); } catch (_) { /* none */ }
+  // Unique container and free port per run (unless the caller pins a port),
+  // so concurrent runs never share or remove each other's database.
+  if (!process.env.TEST_DB_PORT) process.env.TEST_DB_PORT = String(await freePort());
+  if (!process.env.TEST_DB_CONTAINER) {
+    process.env.TEST_DB_CONTAINER = `ai-engine-api-test-pg-${process.pid}-${Date.now()}`;
+  }
 
   try {
     docker(
