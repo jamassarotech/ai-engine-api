@@ -115,14 +115,14 @@ describe("GET /api/admin/job-runs", () => {
     const [run] = (await jobRuns("?job=radar_ingest")).body.runs;
     expect(run.counts.sourceResults).toEqual([
       { source: "Samsung Newsroom", status: "failed", httpStatus: 404, error: expect.stringContaining("Failed to read feed") },
-      { source: "RTINGS", status: "ok", fetched: 0 },
+      { source: "Example Tech News", status: "ok", fetched: 0 },
     ]);
   });
 
   test("a Source that returns items reports how many it fetched, and the other Sources still run after a failure", async () => {
     outside.feed.fetchFeed.use(async (url) => {
       if (url.includes("samsung")) throw new Error("socket hang up");
-      return [{ title: "RTINGS item", url: "https://www.rtings.com/tv/x", publishedAt: "2026-12-17T10:00:00.000Z", text: "Body text." }];
+      return [{ title: "Example Tech News item", url: "https://www.example-tech.test/tv/x", publishedAt: "2026-12-17T10:00:00.000Z", text: "Body text." }];
     });
     const res = await ingest();
 
@@ -130,7 +130,7 @@ describe("GET /api/admin/job-runs", () => {
     const [run] = (await jobRuns("?job=radar_ingest")).body.runs;
     expect(run.counts.sourceResults).toEqual([
       { source: "Samsung Newsroom", status: "failed", httpStatus: null, error: "socket hang up" },
-      { source: "RTINGS", status: "ok", fetched: 1 },
+      { source: "Example Tech News", status: "ok", fetched: 1 },
     ]);
   });
 

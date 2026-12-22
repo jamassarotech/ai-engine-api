@@ -31,10 +31,10 @@ describe("Tech Radar ingestion and listing", () => {
     });
     expect(entry.summary).toBe("Samsung today announced its 2027 Neo QLED TVs.");
     // Atom feeds are read too, without a Brand
-    const atom = res.body.entries.find((e) => e.sourcePortal === "RTINGS");
+    const atom = res.body.entries.find((e) => e.sourcePortal === "Example Tech News");
     expect(atom.brand).toBeNull();
     expect(outside.feed.fetchFeed.calls.map((c) => c[0]).sort()).toEqual([
-      "https://feeds.test/rtings.atom",
+      "https://feeds.test/example.atom",
       "https://feeds.test/samsung.xml",
     ]);
   });
@@ -117,7 +117,7 @@ describe("Tech Radar ingestion and listing", () => {
   test("one failing feed does not stop the others", async () => {
     outside.feed.fetchFeed.use(async (url) => {
       if (url.includes("samsung")) throw new Error("feed down");
-      return [{ title: "RTINGS item", url: "https://www.rtings.com/tv/x", publishedAt: "2026-12-17T10:00:00.000Z", text: "Body text." }];
+      return [{ title: "Example Tech News item", url: "https://www.example-tech.test/tv/x", publishedAt: "2026-12-17T10:00:00.000Z", text: "Body text." }];
     });
     const run = await ingest();
     expect(run.body).toMatchObject({ published: 1, failedSources: 1 });
@@ -235,17 +235,17 @@ describe("Radar: the same story from different portals is one entry", () => {
     publishedAt: "2026-12-14T09:00:00.000Z",
     text: "Samsung today announced its 2027 Neo QLED TVs.",
   };
-  const rtingsItem = {
+  const exampleItem = {
     title: "Samsung unveils 2027 Neo QLED TV lineup",
-    url: "https://www.rtings.com/tv/news/samsung-2027-neo-qled",
+    url: "https://www.example-tech.test/tv/news/samsung-2027-neo-qled",
     publishedAt: "2026-12-15T10:00:00.000Z",
     text: "Samsung has announced the 2027 Neo QLED TV lineup.",
   };
-  const feeds = (samsung, rtings) =>
-    outside.feed.fetchFeed.use(async (url) => (url.includes("samsung") ? samsung : rtings));
+  const feeds = (samsung, example) =>
+    outside.feed.fetchFeed.use(async (url) => (url.includes("samsung") ? samsung : example));
 
   test("two items about one story publish one entry citing both sources", async () => {
-    feeds([samsungItem], [rtingsItem]);
+    feeds([samsungItem], [exampleItem]);
     const run = await ingest();
     expect(run.body).toMatchObject({ published: 1, merged: 1 });
     const entries = (await list()).body.entries;
@@ -253,7 +253,7 @@ describe("Radar: the same story from different portals is one entry", () => {
     expect(entries[0].sources).toEqual([
       { portal: "Samsung Newsroom", url: "https://news.samsung.com/us/neo-qled-2027", modelConfirmed: false },
       // a merged source records that the model confirmed it, not only the title overlap
-      { portal: "RTINGS", url: "https://www.rtings.com/tv/news/samsung-2027-neo-qled", modelConfirmed: true },
+      { portal: "Example Tech News", url: "https://www.example-tech.test/tv/news/samsung-2027-neo-qled", modelConfirmed: true },
     ]);
     // the single-source fields keep working: the first source stays the primary one
     expect(entries[0]).toMatchObject({ sourcePortal: "Samsung Newsroom", sourceUrl: samsungItem.url });
@@ -263,7 +263,7 @@ describe("Radar: the same story from different portals is one entry", () => {
   });
 
   test("ingesting again does not add the merged source twice", async () => {
-    feeds([samsungItem], [rtingsItem]);
+    feeds([samsungItem], [exampleItem]);
     await ingest();
     const second = await ingest();
     expect(second.body).toMatchObject({ published: 0, merged: 0, skipped: 2 });
@@ -273,7 +273,7 @@ describe("Radar: the same story from different portals is one entry", () => {
   test("unrelated stories stay separate, without asking the model", async () => {
     feeds([samsungItem], [{
       title: "We tested the first 144Hz mini-LED gaming TV",
-      url: "https://www.rtings.com/tv/news/first-144hz-mini-led",
+      url: "https://www.example-tech.test/tv/news/first-144hz-mini-led",
       publishedAt: "2026-12-15T10:00:00.000Z",
       text: "Our testing found the TV reaches 1,200 nits.",
     }]);
@@ -287,14 +287,14 @@ describe("Radar: the same story from different portals is one entry", () => {
 
   test("similar titles stay separate when the model does not confirm the match", async () => {
     outside.openai.confirmRadarDuplicate.use(async () => ({ sameStory: false }));
-    feeds([samsungItem], [rtingsItem]);
+    feeds([samsungItem], [exampleItem]);
     const run = await ingest();
     expect(run.body).toMatchObject({ published: 2, merged: 0 });
     expect((await list()).body.entries).toHaveLength(2);
   });
 
   test("similar stories far apart in time stay separate", async () => {
-    feeds([samsungItem], [{ ...rtingsItem, publishedAt: "2027-02-20T10:00:00.000Z" }]);
+    feeds([samsungItem], [{ ...exampleItem, publishedAt: "2027-02-20T10:00:00.000Z" }]);
     const run = await ingest();
     expect(run.body).toMatchObject({ published: 2, merged: 0 });
     expect(outside.openai.confirmRadarDuplicate.calls).toHaveLength(0);
@@ -311,7 +311,7 @@ describe("Radar: the same story from different portals is one entry", () => {
     await ingest();
     const [entry] = (await list()).body.entries;
     await request(app).post(`/api/radar/${entry.id}/report`).send({ reason: "wrong" });
-    feeds([samsungItem], [rtingsItem]);
+    feeds([samsungItem], [exampleItem]);
     await ingest();
     expect((await list()).body.entries).toEqual([]);
     const admin = await request(app).get("/api/admin/radar/reported").set(AUTH);
@@ -326,15 +326,15 @@ describe("feed parsing", () => {
     expect(rss[0].text).toBe(
       'Samsung today announced its 2027 Neo QLED TVs. The lineup adds a new anti-glare panel. "Every screen is built to cut reflections in bright rooms," the company said.',
     );
-    const atom = normalizeFeed(fs.readFileSync(path.join(__dirname, "../fixtures/radar-feed-rtings.atom"), "utf8"));
-    expect(atom[0]).toMatchObject({ url: "https://www.rtings.com/tv/news/first-144hz-mini-led", publishedAt: "2026-12-17T10:00:00.000Z" });
+    const atom = normalizeFeed(fs.readFileSync(path.join(__dirname, "../fixtures/radar-feed-example.atom"), "utf8"));
+    expect(atom[0]).toMatchObject({ url: "https://www.example-tech.test/tv/news/first-144hz-mini-led", publishedAt: "2026-12-17T10:00:00.000Z" });
   });
 });
 
 describe("Radar: guardrails on where an item may come from", () => {
   test("an item on another approved Source's domain, served by this feed, is rejected", async () => {
     outside.feed.fetchFeed.use(async (url) => (url.includes("samsung")
-      ? [{ title: "Looks like RTINGS", url: "https://www.rtings.com/tv/news/fake", publishedAt: "2026-12-17T10:00:00.000Z", text: "Body text." }]
+      ? [{ title: "Looks like Example Tech News", url: "https://www.example-tech.test/tv/news/fake", publishedAt: "2026-12-17T10:00:00.000Z", text: "Body text." }]
       : []));
     const run = await ingest();
     expect(run.body).toMatchObject({ published: 0, rejected: 1 });

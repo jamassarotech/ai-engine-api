@@ -2,6 +2,6 @@
   "portals": [
     { "name": "Apple Newsroom", "feedUrl": "https://feeds.test/apple.xml", "category": "tech", "brand": "apple", "domains": ["apple.com"] },
     { "name": "The Verge", "feedUrl": "https://feeds.test/verge.xml", "category": "tech", "domains": ["theverge.com"] },
-    { "name": "RTINGS", "feedUrl": "https://feeds.test/lg.xml", "category": "tvs", "domains": ["rtings.com"] }
+    { "name": "Example Tech News", "feedUrl": "https://feeds.test/lg.xml", "category": "tvs", "domains": ["example-tech.test"] }
   ]
 }
