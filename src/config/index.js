@@ -27,6 +27,9 @@ const config = {
   googleSearchApiKey: process.env.GOOGLE_SEARCH_API_KEY || "",
   googleSearchEngineId: process.env.GOOGLE_SEARCH_ENGINE_ID || "",
 
+  // Product matching: the agent's proposed listing matches below this confidence (0-1) are left out
+  matchConfidenceThreshold: parseFloat(process.env.MATCH_CONFIDENCE_THRESHOLD || "0.8"),
+
   // Performance settings
   requestTimeout: parseInt(process.env.REQUEST_TIMEOUT || "10000", 10), // Reduced from 30s to 10s
   maxSourcesPerQuery: parseInt(process.env.MAX_SOURCES_PER_QUERY || "20", 10),

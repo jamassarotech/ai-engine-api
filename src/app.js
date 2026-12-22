@@ -74,6 +74,7 @@ app.get("/", (req, res) => {
         logs: "GET /api/stats/logs",
         topQueries: "GET /api/stats/queries",
         errors: "GET /api/stats/errors",
+        uncertainMatches: "GET /api/stats/uncertain-matches",
       },
     },
   });

@@ -233,6 +233,7 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 | `YOUTUBE_API_KEY` | YouTube Data API key | Yes | - |
 | `OPENAI_API_KEY` | OpenAI API key | Yes | - |
 | `SERPAPI_API_KEY` | SerpApi key (shopping aggregator for Offers) | No | - |
+| `MATCH_CONFIDENCE_THRESHOLD` | Min agent confidence (0-1) to match a listing that has no model number or GTIN to a Product | No | `0.8` |
 | `LOG_LEVEL` | Winston log level | No | `info` |
 | `REQUEST_TIMEOUT` | Request timeout (ms) | No | `30000` |
 | `MAX_SOURCES_PER_QUERY` | Max sources to fetch | No | `20` |
