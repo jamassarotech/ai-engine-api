@@ -49,6 +49,8 @@ describe("Magic-link sign-in", () => {
   });
 
   describe("return target", () => {
+    const cases = require("../fixtures/return-path-cases.json");
+
     const linkFor = async (returnTo) => {
       const res = await request(app).post("/api/auth/magic-link").send({ email: "ana@example.com", returnTo });
       expect(res.status).toBe(202);
@@ -59,6 +61,15 @@ describe("Magic-link sign-in", () => {
       const link = await linkFor("/products/oled-tv?tab=offers");
       expect(link.searchParams.get("next")).toBe("/products/oled-tv?tab=offers");
       expect(link.searchParams.get("token")).toBeTruthy();
+    });
+
+    test.each(cases.reject.map((v) => [JSON.stringify(v).slice(0, 40), v]))("shared hostile value %s is ignored", async (_name, value) => {
+      const link = await linkFor(value);
+      expect(link.searchParams.has("next")).toBe(false);
+    });
+
+    test.each(cases.accept.map((v) => [v, v]))("shared safe value %s is carried, query string included", async (_name, value) => {
+      expect((await linkFor(value)).searchParams.get("next")).toBe(value);
     });
 
     test.each([

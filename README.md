@@ -176,7 +176,7 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 Passwordless. All under `/api/auth`; the session token is opaque and sent as `Authorization: Bearer <sessionToken>` (the frontend is on another origin, so no cookies).
 
 - `POST /api/auth/magic-link` `{ email, returnTo? }` returns 202 and emails a single-use link (`<SITE_URL>/auth/verify?token=...`, expires after `LOGIN_TOKEN_TTL_MINUTES`).
-  - `returnTo` is the page the shopper signed in from. Only a same-site path (starts with a single `/`, no `\`, control characters or `//`, at most 500 characters, not under `/auth`) is accepted; it is added to the link as `&next=<path>` so it works from any tab or browser. Anything else is silently ignored (the link has no `next`). `returnTo` and `next` are redacted from logs.
+  - `returnTo` is the page the shopper signed in from. Only a same-site path (starts with a single `/`, no `\`, control characters, `//` or dot segments in the path, no percent-encoded `/`, `\`, `.` or control characters in the path, at most 500 characters, not under `/auth` in any letter case) is accepted, with its query string and fragment; it is added to the link as `&next=<path>` so it works from any tab or browser. Anything else is silently ignored (the link has no `next`). The same rule is mirrored in the web app and both are tested against `tests/fixtures/return-path-cases.json`. `returnTo` and `next` are redacted from logs.
 - `POST /api/auth/verify` `{ token, anonymousUserId? }` returns `{ sessionToken, user }`; the browser's anonymous userId (UUID v4) has its search history moved onto the account.
 - `GET /api/auth/me` returns `{ user }`; `POST /api/auth/sign-out` ends the session (204).
 - An account's history (`GET /api/users/:userId/searches`, where `:userId` is the account id) and searches made as that account need that account's session.
@@ -206,7 +206,7 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 
 ## Categories
 
-- `GET /api/categories` returns `[{ slug, name, productTypes: [{slug, name}], brands: [{slug, name}] }]` (TVs, Tech).
+- `GET /api/categories` returns `[{ slug, name, productTypes: [{slug, name}], brands: [{slug, name}] }]` (TVs, Tech, Video Games).
 - `GET /api/categories/:slug?brand=<slug>&type=<slug>` returns the Category plus `products: [{ slug, name, brand, productType }]`, filtered by Brand and/or product type (404 if the Category is unknown).
 - `GET /api/products/:slug` also returns `brand`, `category` and `productType` (`null` when unclassified).
 - Products get these from the research report (the AI returns `brand`, `category`, `productType` per recommendation), falling back to the Query and the Product name. Existing Products stay valid with nulls. Migration `050_` seeds the reference data idempotently.
@@ -244,7 +244,7 @@ Signed-in shoppers only (`Authorization: Bearer <sessionToken>`, else 401). A sh
 
 Everything under `/api/admin` needs `Authorization: Bearer <STATS_API_KEY>`: `POST /refresh-offers`, `POST /ingest-radar`, `GET /radar/reported`, `POST /radar/:id/restore`, and `GET /job-runs?limit=&job=` (default 50, max 200).
 
-`GET /api/admin/job-runs` returns `{runs: [{id, job, status, startedAt, finishedAt, counts, error}]}`, newest first. Every run of the Offer refresh (`offer_refresh`) and Radar ingestion (`radar_ingest`) is recorded in the `job_runs` table (migration `140_`): `status` is `ok`, `partial` (some Products/feeds/items failed, or a budget ran out) or `failed` (everything failed, or the run threw; `error` carries the message). A Radar run's `counts.sourceResults` gives the outcome per Source (`{source, status: "ok", fetched}` or `{source, status: "failed", httpStatus, error}`); one failing Source does not stop the others. Check it after deploys and when a feed or the aggregator misbehaves.
+`GET /api/admin/job-runs` returns `{runs: [{id, job, status, startedAt, finishedAt, counts, error}]}`, newest first. Every run of the Offer refresh (`offer_refresh`) and Radar ingestion (`radar_ingest`) is recorded in the `job_runs` table (migration `140_`): `status` is `ok`, `partial` (some Products/feeds/items failed, or a budget ran out) or `failed` (everything failed, or the run threw; `error` carries the message). A Radar run's `counts.sourceResults` gives the outcome per Source (`{source, status: "ok", fetched}` or `{source, status: "failed", httpStatus, error}`, with `error` a short error class, never the message or feed URL; or `{source, status: "skipped", reason: "budget"}` when the budget ran out before it); one failing Source does not stop the others. Error text stored in `job_runs` and `search_logs` has URLs removed and is cut to 200 characters. Check it after deploys and when a feed or the aggregator misbehaves.
 
 ## Not built yet
 
@@ -274,32 +274,32 @@ User stories from the spec that are not in any ticket's acceptance criteria and 
 - [x] Validators with Zod
 - [x] Slug generator
 
-### 🔄 Phase 2: Database Layer (NEXT)
-- [ ] Query repository
-- [ ] Result repository
-- [ ] Source repository
-- [ ] Log repository
+### ✅ Phase 2: Database Layer (COMPLETED)
+- [x] Query repository
+- [x] Result repository
+- [x] Source repository
+- [x] Log repository
 
-### 🔄 Phase 3: External Providers
-- [ ] YouTube provider
-- [ ] Reddit provider
+### ✅ Phase 3: External Providers
+- [x] YouTube provider
+- [x] Reddit provider
 
-### 🔄 Phase 4: AI Integration
-- [ ] OpenAI provider with structured outputs
+### ✅ Phase 4: AI Integration
+- [x] OpenAI provider with structured outputs
 
-### 🔄 Phase 5: Services Layer
-- [ ] Normalization service
-- [ ] Cache service
-- [ ] Analysis service
-- [ ] Search service
+### ✅ Phase 5: Services Layer
+- [x] Normalization service
+- [x] Cache service
+- [x] Analysis service (the research agent, `agent.service.js`)
+- [x] Search service
 
-### 🔄 Phase 6: API Layer
-- [ ] Search controller
-- [ ] Search routes
-- [ ] Error handler middleware
-- [ ] Request logger middleware
-- [ ] App setup
-- [ ] Server entry point
+### ✅ Phase 6: API Layer
+- [x] Search controller
+- [x] Search routes
+- [x] Error handler middleware
+- [x] Request logger middleware
+- [x] App setup
+- [x] Server entry point
 
 ### 🔄 Phase 7: Testing & Refinement
 - [ ] Manual testing
