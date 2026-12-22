@@ -66,6 +66,13 @@ const config = {
   offerRefreshViewWindowHours: parseFloat(process.env.OFFER_REFRESH_VIEW_WINDOW_HOURS || "168"),
   offerRefreshMaxProducts: parseInt(process.env.OFFER_REFRESH_MAX_PRODUCTS || "50", 10),
   offerRefreshIntervalMinutes: parseFloat(process.env.OFFER_REFRESH_INTERVAL_MINUTES || "60"),
+  // Category page: most-viewed Products over the last N days, at most this many
+  mostViewedWindowDays: parseInt(process.env.MOST_VIEWED_WINDOW_DAYS || "7", 10),
+  mostViewedLimit: parseInt(process.env.MOST_VIEWED_LIMIT || "6", 10),
+  // One counted view per client per Product within this window (0 = count every view); client addresses are held in memory only
+  viewCountDedupeMinutes: parseFloat(process.env.VIEW_COUNT_DEDUPE_MINUTES || "60"),
+  // Short in-memory cache of per-Product Radar matches and per-Category most-viewed lists (0 = off)
+  shortCacheTtlMinutes: parseFloat(process.env.SHORT_CACHE_TTL_MINUTES || "10"),
   // Tech Radar ingestion (ADR 0002): approved Radar Source list file (RADAR_PORTALS_FILE, vocabulary exception), timer interval (0 = off), items read per Source per run
   radarPortalsFile: process.env.RADAR_PORTALS_FILE || require("path").join(__dirname, "radar-portals.json"),
   radarIngestIntervalMinutes: parseFloat(process.env.RADAR_INGEST_INTERVAL_MINUTES || "60"),

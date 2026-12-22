@@ -1,6 +1,7 @@
 const { pool } = require("../db/connection");
 const { DatabaseError } = require("../utils/errors");
 const logger = require("../utils/logger");
+const { reportRecommends } = require("./report-match");
 
 /**
  * Radar Repository
@@ -91,8 +92,7 @@ const listReportsForProductName = (name, limit = 3) =>
       `SELECT q.slug, COALESCE(NULLIF(r.summary->>'title', ''), q.original_query) AS title
          FROM query_results r
          JOIN queries q ON q.id = r.query_id
-        WHERE q.status = 'completed'
-          AND r.recommendations_json @> jsonb_build_array(jsonb_build_object('name', $1::text))
+        WHERE ${reportRecommends(1)}
         ORDER BY r.generated_at DESC, r.id DESC
         LIMIT $2`,
       [name, limit],
@@ -105,18 +105,21 @@ const ENTRY_JOINS = `FROM radar_entries r
          JOIN categories c ON c.id = r.category_id
          LEFT JOIN brands b ON b.id = r.brand_id`;
 
-/** Live entries, newest first, optionally limited to a Category and/or Brand slug. */
-function listLive({ category, brand, limit }) {
+/**
+ * Live entries, newest first, optionally limited to a Category and/or Brand slug.
+ * With `includeUnbranded`, a Brand filter also lets entries without a Brand through.
+ */
+function listLive({ category, brand, limit, includeUnbranded = false }) {
   return wrap("Failed to list Radar Entries", async () =>
     (await pool.query(
       `SELECT ${ENTRY_COLUMNS}
          ${ENTRY_JOINS}
         WHERE r.status = 'live'
           AND ($1::text IS NULL OR c.slug = $1)
-          AND ($2::text IS NULL OR b.slug = $2)
+          AND ($2::text IS NULL OR b.slug = $2 OR ($4::boolean AND r.brand_id IS NULL))
         ORDER BY r.published_at DESC, r.id DESC
         LIMIT $3`,
-      [category ?? null, brand ?? null, limit],
+      [category ?? null, brand ?? null, limit, includeUnbranded],
     )).rows);
 }
 
