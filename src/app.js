@@ -11,6 +11,7 @@ const statsRoutes = require("./routes/stats.routes");
 const { loadSession } = require("./middleware/sessionAuth");
 const authRoutes = require("./routes/auth.routes");
 const productRoutes = require("./routes/product.routes");
+const savedRoutes = require("./routes/saved.routes");
 const categoryRoutes = require("./routes/category.routes");
 const productController = require("./controllers/product.controller");
 
@@ -48,6 +49,7 @@ app.get("/health", (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api", loadSession, searchRoutes);
 app.use("/api", productRoutes);
+app.use("/api/saved", savedRoutes);
 app.use("/api", categoryRoutes);
 app.use("/api", countsRoutes);
 app.use("/api/stats", requireStatsKey, statsRoutes);
@@ -70,6 +72,11 @@ app.get("/", (req, res) => {
         signOut: "POST /api/auth/sign-out",
       },
       productBySlug: "GET /api/products/:slug",
+      saved: {
+        list: "GET /api/saved",
+        save: "POST /api/saved",
+        unsave: "DELETE /api/saved/:type/:slug",
+      },
       categories: "GET /api/categories",
       categoryBySlug: "GET /api/categories/:slug",
       counts: "GET /api/counts",
