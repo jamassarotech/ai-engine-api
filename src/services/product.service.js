@@ -3,9 +3,11 @@ const config = require("../config");
 const openaiProvider = require("../providers/openai.provider");
 const shoppingProvider = require("../providers/shopping.provider");
 const { normalizeModelName, cleanIdentifier } = require("../providers/shopping.normalize");
+const classificationService = require("./classification.service");
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
 const logger = require("../utils/logger");
+const clock = require("../utils/clock");
 
 /**
  * Product Service
@@ -14,27 +16,36 @@ const logger = require("../utils/logger");
 
 const AVAILABILITY_RANK = { in_stock: 0, preorder: 1, out_of_stock: 2 };
 
+const HOUR_MS = 3600 * 1000;
+
 function formatOffer(row) {
+  const lastChecked = new Date(row.last_checked_at);
   return {
     vendor: row.vendor,
     price: row.price,
     currency: row.currency,
     availability: row.availability,
     url: row.url,
-    isAffiliate: row.is_affiliate,
-    lastCheckedAt: new Date(row.last_checked_at).toISOString(),
+    // Per-Vendor configuration. Offer order is decided in the repository from price and
+    // availability only; commission is deliberately never read there.
+    isAffiliate: Object.prototype.hasOwnProperty.call(config.affiliateVendors, row.vendor),
+    lastCheckedAt: lastChecked.toISOString(),
+    // Offers older than 24 hours must never be presented as current
+    isStale: clock.now().getTime() - lastChecked.getTime() > config.offerStaleAfterHours * HOUR_MS,
   };
 }
 
-async function resolveProduct(name) {
+async function resolveProduct(rec, queryText) {
   return productRepository.upsert({
-    name,
-    normalizedName: normalizeModelName(name),
-    slug: generateSlug(name),
+    name: rec.name,
+    normalizedName: normalizeModelName(rec.name),
+    slug: generateSlug(rec.name),
+    ...(await classificationService.classify(rec, queryText)),
   });
 }
 
 async function formatProduct(product, extra = {}) {
+  await productRepository.markViewed(product.id, clock.now());
   const offers = await productRepository.findOffers(product.id);
   return {
     slug: product.slug,
@@ -115,7 +126,7 @@ async function proposeMatches(product, listings, hooks = {}) {
  *   `onFailure(failure)` is told when the aggregator or the matching call failed
  * @returns {Promise<Object>} the Product row, with any identifiers just learned
  */
-async function refreshOffers(initialProduct, hooks = {}) {
+async function checkOffers(initialProduct, hooks = {}) {
   let found = [];
   try {
     found = await shoppingProvider.searchOffers(initialProduct.name);
@@ -123,7 +134,7 @@ async function refreshOffers(initialProduct, hooks = {}) {
     // Keep the previous Offers rather than wiping them on an outage.
     logger.warn("Offers lookup failed", { product: initialProduct.slug, error: error.message });
     if (hooks.onFailure) hooks.onFailure({ tool: "shopping_aggregator", product: initialProduct.slug, error: error.message });
-    return initialProduct;
+    return { product: initialProduct, ok: false };
   }
 
   const product = await learnIdentifiers(initialProduct, found);
@@ -157,9 +168,55 @@ async function refreshOffers(initialProduct, hooks = {}) {
         AVAILABILITY_RANK[offer.availability] < AVAILABILITY_RANK[current.availability]);
     if (better) cheapestByVendor.set(offer.vendor, offer);
   }
-  await productRepository.replaceOffers(product.id, [...cheapestByVendor.values()]);
+  await productRepository.replaceOffers(product.id, [...cheapestByVendor.values()], clock.now());
   await productRepository.replaceUncertainMatches(product.id, uncertain);
-  return product;
+  return { product, ok: true };
+}
+
+/** Check Offers and return the Product row (with any identifiers just learned). */
+async function refreshOffers(product, hooks = {}) {
+  return (await checkOffers(product, hooks)).product;
+}
+
+/**
+ * Background job: re-check the Offers of Products viewed within the viewed window.
+ * Triggered by the in-process timer (server.js) or POST /api/admin/refresh-offers.
+ * One Product failing never stops the run.
+ * @returns {Promise<{considered: number, refreshed: number, failed: number}>}
+ */
+async function refreshViewedProducts() {
+  const viewedSince = new Date(clock.now().getTime() - config.offerRefreshViewWindowHours * HOUR_MS);
+  const products = await productRepository.findRefreshable(viewedSince, config.offerRefreshMaxProducts);
+  let refreshed = 0;
+  let failed = 0;
+  for (const product of products) {
+    try {
+      if ((await checkOffers(product)).ok) refreshed += 1;
+      else failed += 1;
+    } catch (error) {
+      failed += 1;
+      logger.error("Offer refresh failed", { product: product.slug, error: error.message });
+    }
+  }
+  logger.info("Offer refresh run finished", { considered: products.length, refreshed, failed });
+  return { considered: products.length, refreshed, failed };
+}
+
+async function getPriceHistory(slug) {
+  const product = await productRepository.findBySlug(slug);
+  if (!product) throw new NotFoundError("Product not found");
+  const rows = await productRepository.findPriceHistory(product.id);
+  return {
+    slug: product.slug,
+    name: product.name,
+    points: rows.map((r) => ({
+      vendor: r.vendor,
+      price: r.price,
+      currency: r.currency,
+      availability: r.availability,
+      checkedAt: new Date(r.checked_at).toISOString(),
+    })),
+  };
 }
 
 function recommendationExtra(rec) {
@@ -170,31 +227,30 @@ function recommendationExtra(rec) {
  * After a fresh analysis: resolve each recommended Product, fetch and store its Offers.
  * @returns {Promise<Array>} Products with Offers
  */
-async function resolveProductsWithOffers(recommendations = [], hooks = {}) {
+async function resolveProductsWithOffers(recommendations = [], queryText = "", hooks = {}) {
   return Promise.all(
     recommendations.map(async (rec) => {
-      const refreshed = await lookupOffers(rec.name, hooks);
+      const refreshed = await lookupOffers(rec, queryText, hooks);
       return formatProduct(refreshed, recommendationExtra(rec));
     }),
   );
 }
 
 /**
- * Resolve a Product by name and refresh its Offers. Within one search (`hooks.refreshed`, a Map
- * shared by the caller) a Product's Offers are fetched once, however often it is asked for.
+ * Resolve a Product and refresh its Offers. Within one search (`hooks.refreshed`, a Map shared
+ * by the caller) a Product's Offers are fetched once, however often it is asked for.
  * @returns {Promise<Object>} the refreshed Product row
  */
-function lookupOffers(name, hooks = {}) {
-  const run = async () => refreshOffers(await resolveProduct(name), hooks);
-  if (!hooks.refreshed) return run();
-  const key = normalizeModelName(name);
-  if (!hooks.refreshed.has(key)) hooks.refreshed.set(key, run());
-  return hooks.refreshed.get(key);
+async function lookupOffers(rec, queryText = "", hooks = {}) {
+  const product = await resolveProduct(rec, queryText);
+  if (!hooks.refreshed) return refreshOffers(product, hooks);
+  if (!hooks.refreshed.has(product.slug)) hooks.refreshed.set(product.slug, refreshOffers(product, hooks));
+  return hooks.refreshed.get(product.slug);
 }
 
 /** A Product by name (created if new) with the Offers already stored; no aggregator call. */
-async function findProductByName(name) {
-  return formatProduct(await resolveProduct(name));
+async function findProductByName(rec, queryText = "") {
+  return formatProduct(await resolveProduct(rec, queryText));
 }
 
 /** A Product row with its Offers, in the API shape. */
@@ -205,10 +261,10 @@ async function describeProduct(product) {
 /**
  * For a cached report: the Products with their stored Offers (no aggregator call).
  */
-async function getProductsForRecommendations(recommendations = []) {
+async function getProductsForRecommendations(recommendations = [], queryText = "") {
   return Promise.all(
     recommendations.map(async (rec) => {
-      const product = await resolveProduct(rec.name);
+      const product = await resolveProduct(rec, queryText);
       return formatProduct(product, recommendationExtra(rec));
     }),
   );
@@ -217,7 +273,21 @@ async function getProductsForRecommendations(recommendations = []) {
 async function getProductBySlug(slug) {
   const product = await productRepository.findBySlug(slug);
   if (!product) throw new NotFoundError("Product not found");
-  return formatProduct(product);
+  const extra = {
+    brand: product.brand_slug ? { slug: product.brand_slug, name: product.brand_name } : null,
+    category: product.category_slug ? { slug: product.category_slug, name: product.category_name } : null,
+    productType: product.type_slug ? { slug: product.type_slug, name: product.type_name } : null,
+  };
+  return formatProduct(product, extra);
 }
 
-module.exports = { resolveProductsWithOffers, lookupOffers, findProductByName, describeProduct, getProductsForRecommendations, getProductBySlug };
+module.exports = {
+  resolveProductsWithOffers,
+  lookupOffers,
+  findProductByName,
+  describeProduct,
+  getProductsForRecommendations,
+  getProductBySlug,
+  refreshViewedProducts,
+  getPriceHistory,
+};

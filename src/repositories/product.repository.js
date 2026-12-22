@@ -14,17 +14,21 @@ const OFFERS_ORDER = `o.price ASC,
 
 /**
  * Find or create a Product by its normalized model name
- * @param {{name: string, normalizedName: string, slug: string}} data
+ * @param {{name: string, normalizedName: string, slug: string, categoryId?: ?number, brandId?: ?number, productTypeId?: ?number}} data
  * @returns {Promise<Object>} Product row
  */
-async function upsert({ name, normalizedName, slug }) {
+async function upsert({ name, normalizedName, slug, categoryId = null, brandId = null, productTypeId = null }) {
   try {
     const result = await pool.query(
-      `INSERT INTO products (name, normalized_name, slug)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (normalized_name) DO UPDATE SET updated_at = NOW()
+      `INSERT INTO products (name, normalized_name, slug, category_id, brand_id, product_type_id)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (normalized_name) DO UPDATE SET
+         updated_at = NOW(),
+         category_id = COALESCE(EXCLUDED.category_id, products.category_id),
+         brand_id = COALESCE(EXCLUDED.brand_id, products.brand_id),
+         product_type_id = COALESCE(EXCLUDED.product_type_id, products.product_type_id)
        RETURNING *`,
-      [name, normalizedName, slug],
+      [name, normalizedName, slug, categoryId, brandId, productTypeId],
     );
     return result.rows[0];
   } catch (error) {
@@ -35,7 +39,18 @@ async function upsert({ name, normalizedName, slug }) {
 
 async function findBySlug(slug) {
   try {
-    const result = await pool.query("SELECT * FROM products WHERE slug = $1", [slug]);
+    const result = await pool.query(
+      `SELECT p.*,
+              b.slug AS brand_slug, b.name AS brand_name,
+              c.slug AS category_slug, c.name AS category_name,
+              t.slug AS type_slug, t.name AS type_name
+       FROM products p
+       LEFT JOIN brands b ON b.id = p.brand_id
+       LEFT JOIN categories c ON c.id = p.category_id
+       LEFT JOIN product_types t ON t.id = p.product_type_id
+       WHERE p.slug = $1`,
+      [slug],
+    );
     return result.rows[0] || null;
   } catch (error) {
     logger.error("Failed to find product", { error: error.message, slug });
@@ -47,8 +62,9 @@ async function findBySlug(slug) {
  * Replace a Product's Offers with a freshly checked set
  * @param {number} productId
  * @param {Array<{vendor, price, currency, availability, url}>} offers - one per Vendor
+ * @param {Date} checkedAt - time of this check; also becomes a price-history point per Offer
  */
-async function replaceOffers(productId, offers) {
+async function replaceOffers(productId, offers, checkedAt) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -62,8 +78,13 @@ async function replaceOffers(productId, offers) {
       );
       await client.query(
         `INSERT INTO offers (product_id, vendor_id, price, currency, availability, url, last_checked_at)
-         VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-        [productId, vendor.rows[0].id, offer.price, offer.currency, offer.availability, offer.url],
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [productId, vendor.rows[0].id, offer.price, offer.currency, offer.availability, offer.url, checkedAt],
+      );
+      await client.query(
+        `INSERT INTO price_history (product_id, vendor_id, price, currency, availability, checked_at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [productId, vendor.rows[0].id, offer.price, offer.currency, offer.availability, checkedAt],
       );
     }
     await client.query("COMMIT");
@@ -97,6 +118,59 @@ async function findOffers(productId) {
     throw new DatabaseError("Failed to find offers", error);
   }
 }
+
+/**
+ * Record that a Product was viewed (makes it eligible for background refresh)
+ */
+async function markViewed(productId, at) {
+  try {
+    await pool.query("UPDATE products SET last_viewed_at = $2 WHERE id = $1", [productId, at]);
+  } catch (error) {
+    logger.error("Failed to mark product viewed", { error: error.message, productId });
+    throw new DatabaseError("Failed to mark product viewed", error);
+  }
+}
+
+/**
+ * Products viewed since `viewedSince`, the least recently checked first
+ * @returns {Promise<Array>} Product rows
+ */
+async function findRefreshable(viewedSince, limit) {
+  try {
+    const result = await pool.query(
+      `SELECT p.*
+       FROM products p
+       WHERE p.last_viewed_at >= $1
+       ORDER BY (SELECT MIN(o.last_checked_at) FROM offers o WHERE o.product_id = p.id) ASC NULLS FIRST, p.id ASC
+       LIMIT $2`,
+      [viewedSince, limit],
+    );
+    return result.rows;
+  } catch (error) {
+    logger.error("Failed to find refreshable products", { error: error.message });
+    throw new DatabaseError("Failed to find refreshable products", error);
+  }
+}
+
+/**
+ * Price history for a Product, oldest first
+ */
+async function findPriceHistory(productId) {
+  try {
+    const result = await pool.query(
+      `SELECT v.name AS vendor, h.price::float AS price, h.currency, h.availability, h.checked_at
+       FROM price_history h JOIN vendors v ON v.id = h.vendor_id
+       WHERE h.product_id = $1
+       ORDER BY h.checked_at ASC, h.id ASC`,
+      [productId],
+    );
+    return result.rows;
+  } catch (error) {
+    logger.error("Failed to find price history", { error: error.message, productId });
+    throw new DatabaseError("Failed to find price history", error);
+  }
+}
+
 
 /**
  * Store the identifiers (model number, GTIN) learned for a Product
@@ -166,6 +240,9 @@ module.exports = {
   findBySlug,
   replaceOffers,
   findOffers,
+  markViewed,
+  findRefreshable,
+  findPriceHistory,
   setIdentifiers,
   replaceUncertainMatches,
   findUncertainMatches,

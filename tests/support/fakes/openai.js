@@ -16,19 +16,22 @@ const hasToolResult = (messages, tool) =>
 
 // Default plan: search YouTube and Reddit, look up Offers for the Products it will recommend,
 // then answer. Works for any message history because it only looks at what was already done.
-async function defaultAgentStep({ messages, tools }) {
+async function defaultAgentStep({ messages, tools }, analysis = completion.analysis) {
   const query = (/Query: "(.*)"/.exec(messages[0].content) || [])[1] || "";
   if (!hasToolResult(messages, "search_youtube")) {
     return toolStep([["search_youtube", { query }], ["search_reddit", { query }]]);
   }
   const canLookUp = tools.some((t) => t.function.name === "lookup_offers");
   if (canLookUp && !hasToolResult(messages, "lookup_offers")) {
-    return toolStep(completion.analysis.recommendations.map((r) => ["lookup_offers", { name: r.name }]));
+    return toolStep(analysis.recommendations.map((r) => ["lookup_offers", { name: r.name }]));
   }
-  return finalStep();
+  return finalStep(analysis);
 }
 
-const agentStep = createFake(defaultAgentStep);
+const agentStep = createFake((args) => defaultAgentStep(args));
+
+/** agentStep.useReport(analysis): the default plan, but the final report is `analysis`. */
+agentStep.useReport = (analysis) => agentStep.use((args) => defaultAgentStep(args, JSON.parse(JSON.stringify(analysis))));
 
 /**
  * agentStep.script([toolStep(...), toolStep(...), finalStep(...)]) plays those steps in order;

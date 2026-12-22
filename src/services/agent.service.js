@@ -137,11 +137,11 @@ async function runSearchAgent({ query, queryType, spend, onProgress }) {
       return { text: listing(found), summary: `${found.length} Reddit posts` };
     },
     async resolve_product({ name }) {
-      const product = await productService.findProductByName(name);
+      const product = await productService.findProductByName({ name }, query);
       return { text: JSON.stringify(product), summary: product.name };
     },
     async lookup_offers({ name }) {
-      const row = await productService.lookupOffers(name, hooks);
+      const row = await productService.lookupOffers({ name }, query, hooks);
       const product = await productService.describeProduct(row);
       const offers = product.offers.map((o) => ({ vendor: o.vendor, price: o.price, currency: o.currency, availability: o.availability }));
       return { text: JSON.stringify({ product: product.name, offers }), summary: `${offers.length} Offers from ${new Set(offers.map((o) => o.vendor)).size} Vendors` };
@@ -254,7 +254,7 @@ async function runSearchAgent({ query, queryType, spend, onProgress }) {
   const verification = await verifyReport(analysis, all, { spend, maxSpend, failures, emit });
 
   const products = productsEnabled
-    ? await productService.resolveProductsWithOffers(analysis.recommendations, hooks)
+    ? await productService.resolveProductsWithOffers(analysis.recommendations, query, hooks)
     : [];
   emit({ type: "products", count: products.length });
 

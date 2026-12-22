@@ -16,9 +16,15 @@ const toolStep = (calls, { cost = 0.001 } = {}) => ({
   usage: { model: "gpt-4o-fixture", tokens_input: 500, tokens_output: 50, ai_cost: cost },
 });
 
+// The schema requires brand/category/productType on every recommendation (null when unknown).
+const withClassification = (analysis) => ({
+  ...analysis,
+  recommendations: (analysis.recommendations || []).map((r) => ({ brand: null, category: null, productType: null, ...r })),
+});
+
 /** A step in which the model answers with the final report (default: the LG C4 fixture). */
 const finalStep = (analysis = completion.analysis, { cost = completion.metadata.ai_cost } = {}) => ({
-  message: { role: "assistant", content: typeof analysis === "string" ? analysis : JSON.stringify(analysis) },
+  message: { role: "assistant", content: typeof analysis === "string" ? analysis : JSON.stringify(withClassification(analysis)) },
   usage: { model: "gpt-4o-fixture", tokens_input: completion.metadata.tokens_input, tokens_output: completion.metadata.tokens_output, ai_cost: cost },
 });
 

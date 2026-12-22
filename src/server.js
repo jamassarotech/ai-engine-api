@@ -2,12 +2,37 @@ const app = require('./app');
 const config = require('./config');
 const logger = require('./utils/logger');
 const { testConnection, closePool } = require('./db/connection');
+const productService = require('./services/product.service');
 
 /**
  * Server Entry Point
  */
 
 let server = null;
+let refreshTimer = null;
+
+/**
+ * In-process scheduler for the Offer refresh (single Railway instance). 0 disables it;
+ * the same job can be triggered with POST /api/admin/refresh-offers.
+ */
+function startOfferRefreshTimer() {
+  const minutes = config.offerRefreshIntervalMinutes;
+  if (!(minutes > 0)) return;
+  let running = false;
+  refreshTimer = setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      await productService.refreshViewedProducts();
+    } catch (error) {
+      logger.error('Scheduled offer refresh failed', { error: error.message });
+    } finally {
+      running = false;
+    }
+  }, minutes * 60 * 1000);
+  refreshTimer.unref();
+  logger.info(`Offer refresh scheduled every ${minutes} minutes`);
+}
 
 /**
  * Start the server
@@ -31,6 +56,8 @@ async function startServer() {
       logger.info(`Health check: http://localhost:${config.port}/health`);
     });
 
+    startOfferRefreshTimer();
+
     // Handle server errors
     server.on('error', (error) => {
       if (error.code === 'EADDRINUSE') {
@@ -51,6 +78,7 @@ async function startServer() {
  * Graceful shutdown
  */
 async function shutdown(signal) {
+  if (refreshTimer) clearInterval(refreshTimer);
   logger.info(`${signal} received, starting graceful shutdown`);
 
   if (server) {

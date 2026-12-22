@@ -61,6 +61,18 @@ const recommendationSchema = z.object({
     .min(0)
     .max(100)
     .describe("Recommendation score from 0-100 based on analysis"),
+  brand: z
+    .string()
+    .nullable()
+    .describe('Manufacturer of the product (e.g., "LG", "Apple"), or null if unknown'),
+  category: z
+    .enum(["tvs", "tech"])
+    .nullable()
+    .describe("tvs for televisions; tech for laptops and smartphones; null for anything else"),
+  productType: z
+    .enum(["tvs", "laptops", "smartphones"])
+    .nullable()
+    .describe("Product type within the category, or null if it is none of these"),
 });
 
 // Complete AI analysis response schema
