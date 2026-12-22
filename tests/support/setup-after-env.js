@@ -5,6 +5,7 @@ const outside = require("./outside-services");
 jest.mock("../../src/providers/youtube.provider", () => require("./outside-services").providerModule("youtube"));
 jest.mock("../../src/providers/reddit.provider", () => require("./outside-services").providerModule("reddit"));
 jest.mock("../../src/providers/openai.provider", () => require("./outside-services").providerModule("openai"));
+jest.mock("../../src/providers/email.provider", () => require("./outside-services").providerModule("email"));
 
 beforeEach(() => outside.resetAll());
 
