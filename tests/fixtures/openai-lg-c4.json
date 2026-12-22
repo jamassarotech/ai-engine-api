@@ -1,0 +1,26 @@
+{
+  "analysis": {
+    "summary": {
+      "title": "LG C4 - Quick Answer",
+      "verdict": "The LG C4 is a strong OLED buy at its current price."
+    },
+    "pros": [
+      { "point": "Excellent OLED contrast and gaming features", "sources": ["https://www.youtube.com/watch?v=fixture-c4-review"] }
+    ],
+    "cons": [
+      { "point": "Lower peak brightness than QD-OLED rivals", "sources": ["https://www.youtube.com/watch?v=fixture-c4-compare"] }
+    ],
+    "warnings": [{ "warning": "Automatic brightness limiting in bright rooms", "severity": "medium" }],
+    "recommendations": [{ "name": "LG C4 OLED", "summary": "Best all-round OLED for most buyers.", "score": 90 }],
+    "quotes": [
+      {
+        "text": "Great picture, but watch out for ABL in bright rooms.",
+        "author": "fixture_user",
+        "source": "r/OLED_Gaming",
+        "url": "https://www.reddit.com/r/OLED_Gaming/comments/fixture1/lg_c4_owners_thread/"
+      }
+    ],
+    "confidence": "high"
+  },
+  "metadata": { "model": "gpt-4o-fixture", "tokens_input": 1000, "tokens_output": 400, "ai_cost": 0.0065, "latency_ms": 5 }
+}

@@ -123,11 +123,26 @@ Once Phase 2+ is complete:
 npm run dev
 ```
 
+## Running the tests
+
+```bash
+npm test
+```
+
+One command, no API keys and no local Postgres needed; only a running Docker daemon.
+
+- `npm test` starts a throwaway `postgres:15` container (`ai-engine-api-test-pg`, host port `54329`, override with `TEST_DB_PORT`), applies `src/db/migrations`, runs Jest, and removes the container afterwards. Tables are truncated before every test.
+- Tests live in `tests/api/` and call the Express app over HTTP (supertest) against the real database.
+- YouTube, Reddit and OpenAI are replaced at the provider boundary by fixtures (`tests/fixtures/`, fakes in `tests/support/fakes/`). In a test, use e.g. `outside.youtube.search.fail()` or `outside.openai.generateAnalysis.calls`.
+- To add another outside service (aggregator, feeds): add a fake file, one line in `tests/support/outside-services.js` and one `jest.mock` line in `tests/support/setup-after-env.js`. Existing tests are unaffected.
+- The old `npm run test:*` scripts in `tests/` are manual and call live APIs.
+
 ## 📋 Available Scripts
 
 - `npm start` - Start production server
 - `npm run dev` - Start development server with nodemon
 - `npm run migrate` - Run database migrations
+- `npm test` - Run the automated API tests (see below)
 
 ## 🏗️ Implementation Phases
 
