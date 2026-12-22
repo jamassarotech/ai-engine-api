@@ -149,6 +149,14 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 - `GET /api/products/:slug` returns `{ slug, name, offers }` (404 if unknown).
 - An Offer is `{ vendor, price, currency, availability, url, isAffiliate, lastCheckedAt }`, ordered by price, then availability. A Product with no Offers has `offers: []`.
 
+## Categories
+
+- `GET /api/categories` returns `[{ slug, name, productTypes: [{slug, name}], brands: [{slug, name}] }]` (TVs, Tech).
+- `GET /api/categories/:slug?brand=<slug>&type=<slug>` returns the Category plus `products: [{ slug, name, brand, productType }]`, filtered by Brand and/or product type (404 if the Category is unknown).
+- `GET /api/products/:slug` also returns `brand`, `category` and `productType` (`null` when unclassified).
+- Products get these from the research report (the AI returns `brand`, `category`, `productType` per recommendation), falling back to the Query and the Product name. Existing Products stay valid with nulls. Migration `050_` seeds the reference data idempotently.
+- Tests: `TEST_DB_CONTAINER` overrides the test Postgres container name (for parallel runs next to `TEST_DB_PORT`).
+
 ## 📋 Available Scripts
 
 - `npm start` - Start production server

@@ -1,6 +1,7 @@
 const productRepository = require("../repositories/product.repository");
 const shoppingProvider = require("../providers/shopping.provider");
 const { normalizeModelName } = require("../providers/shopping.normalize");
+const classificationService = require("./classification.service");
 const { generateSlug } = require("../utils/slug");
 const { NotFoundError } = require("../utils/errors");
 const logger = require("../utils/logger");
@@ -24,11 +25,12 @@ function formatOffer(row) {
   };
 }
 
-async function resolveProduct(name) {
+async function resolveProduct(rec, queryText) {
   return productRepository.upsert({
-    name,
-    normalizedName: normalizeModelName(name),
-    slug: generateSlug(name),
+    name: rec.name,
+    normalizedName: normalizeModelName(rec.name),
+    slug: generateSlug(rec.name),
+    ...(await classificationService.classify(rec, queryText)),
   });
 }
 
@@ -73,10 +75,10 @@ function recommendationExtra(rec) {
  * After a fresh analysis: resolve each recommended Product, fetch and store its Offers.
  * @returns {Promise<Array>} Products with Offers
  */
-async function resolveProductsWithOffers(recommendations = []) {
+async function resolveProductsWithOffers(recommendations = [], queryText = "") {
   return Promise.all(
     recommendations.map(async (rec) => {
-      const product = await resolveProduct(rec.name);
+      const product = await resolveProduct(rec, queryText);
       await refreshOffers(product);
       return formatProduct(product, recommendationExtra(rec));
     }),
@@ -86,10 +88,10 @@ async function resolveProductsWithOffers(recommendations = []) {
 /**
  * For a cached report: the Products with their stored Offers (no aggregator call).
  */
-async function getProductsForRecommendations(recommendations = []) {
+async function getProductsForRecommendations(recommendations = [], queryText = "") {
   return Promise.all(
     recommendations.map(async (rec) => {
-      const product = await resolveProduct(rec.name);
+      const product = await resolveProduct(rec, queryText);
       return formatProduct(product, recommendationExtra(rec));
     }),
   );
@@ -98,7 +100,12 @@ async function getProductsForRecommendations(recommendations = []) {
 async function getProductBySlug(slug) {
   const product = await productRepository.findBySlug(slug);
   if (!product) throw new NotFoundError("Product not found");
-  return formatProduct(product);
+  const extra = {
+    brand: product.brand_slug ? { slug: product.brand_slug, name: product.brand_name } : null,
+    category: product.category_slug ? { slug: product.category_slug, name: product.category_name } : null,
+    productType: product.type_slug ? { slug: product.type_slug, name: product.type_name } : null,
+  };
+  return formatProduct(product, extra);
 }
 
 module.exports = { resolveProductsWithOffers, getProductsForRecommendations, getProductBySlug };

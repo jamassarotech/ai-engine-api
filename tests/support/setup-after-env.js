@@ -14,6 +14,9 @@ beforeEach(async () => {
   const { rows } = await pool.query(
     "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
   );
+  // Reference data seeded by migrations (Categories, Brands, product types) survives the wipe.
+  const REFERENCE = ["categories", "brands", "product_types", "category_brands"];
+  rows.splice(0, rows.length, ...rows.filter((r) => !REFERENCE.includes(r.tablename)));
   if (rows.length > 0) {
     const names = rows.map((r) => `"${r.tablename}"`).join(", ");
     await pool.query(`TRUNCATE ${names} RESTART IDENTITY CASCADE`);

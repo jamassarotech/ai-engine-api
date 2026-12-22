@@ -179,6 +179,7 @@ Response format:
 IMPORTANT for Recommendations:
 - Always use SPECIFIC model names and numbers (e.g., "Sony WH-1000XM5", "LG C4 OLED 65-inch", "Apple AirPods Pro 2nd Gen")
 - Do NOT use generic names like "Sony headphones" or "budget option"
+- For each product give its brand (manufacturer), category (tvs or tech) and productType (tvs, laptops or smartphones); use null when it is none of these or unknown
 - Include 3-5 products ranked by score (0-100)
 - Base scores on source consensus, reviews, and analysis
 - Return empty array [] if query is not about buying/comparing products`;
