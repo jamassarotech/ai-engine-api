@@ -18,6 +18,9 @@ jest.mock("../../src/providers/email.provider", () => require("./outside-service
 jest.mock("../../src/providers/shopping.provider", () => require("./outside-services").providerModule("shopping"));
 jest.mock("../../src/providers/feed.provider", () => require("./outside-services").providerModule("feed"));
 
+// One listening server per test file for supertest (see shared-supertest.js)
+jest.mock("supertest", () => require("./shared-supertest"));
+
 const clock = require("../../src/utils/clock");
 const rateLimit = require("../../src/middleware/rateLimit");
 
@@ -42,5 +45,6 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  await require("supertest").closeShared();
   await pool.end();
 });
