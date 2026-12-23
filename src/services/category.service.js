@@ -1,5 +1,6 @@
 const categoryRepository = require("../repositories/category.repository");
 const productViewsRepository = require("../repositories/product-views.repository");
+const mediaService = require("./product-media.service");
 const config = require("../config");
 const clock = require("../utils/clock");
 const { createTtlCache } = require("../utils/ttl-cache");
@@ -49,6 +50,9 @@ async function getCategory(slug, filters = {}) {
       name: r.name,
       brand: r.brand_name,
       productType: r.type_name,
+      image: mediaService.presentImages(r.name, r.image_url ? [r.image_url] : [])[0] || null,
+      // Counted from stored Offers; null when the Product has none
+      bestPrice: r.store_count > 0 ? { price: r.best_price, currency: r.currency, stores: r.store_count, checkedAt: r.checked_at } : null,
     })),
     // Empty when nothing in the Category was viewed within the window (the page hides the section)
     mostViewed: viewed.map((r) => ({
