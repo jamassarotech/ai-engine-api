@@ -58,10 +58,18 @@ function findProducts(categoryId, { brand, type } = {}) {
   return wrap("Failed to list category products", async () =>
     (await pool.query(
       `SELECT p.slug, p.name, b.slug AS brand_slug, b.name AS brand_name,
-              t.slug AS type_slug, t.name AS type_name
+              t.slug AS type_slug, t.name AS type_name,
+              p.images_json -> 0 #>> '{}' AS image_url,
+              o.best_price, o.currency, o.store_count, o.checked_at
        FROM products p
        LEFT JOIN brands b ON b.id = p.brand_id
        LEFT JOIN product_types t ON t.id = p.product_type_id
+       LEFT JOIN LATERAL (
+         -- Lowest stored price, its currency, how many Vendors list the Product, and the newest check
+         SELECT MIN(price)::float AS best_price, (ARRAY_AGG(currency ORDER BY price))[1] AS currency,
+                COUNT(*)::int AS store_count, MAX(last_checked_at) AS checked_at
+         FROM offers WHERE product_id = p.id
+       ) o ON TRUE
        WHERE p.category_id = $1
          AND ($2::text IS NULL OR b.slug = $2)
          AND ($3::text IS NULL OR t.slug = $3)

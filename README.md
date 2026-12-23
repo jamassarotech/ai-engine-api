@@ -161,6 +161,7 @@ One command, no API keys and no local Postgres needed; only a running Docker dae
 
 ### Most-viewed Products on the Category page
 
+- Each listed Product has `image` (`{url, alt}` or null) and `bestPrice` (`{price, currency, stores, checkedAt}`, counted from stored Offers, or null when there are none).
 - `GET /api/categories/:slug` also returns `mostViewed: [{slug, name, brand, productType, views}]`: the Category's Products by views over the last `MOST_VIEWED_WINDOW_DAYS` (default 7, UTC days), at most `MOST_VIEWED_LIMIT` (default 6). Empty when nothing was viewed in the window.
 - Only a Product page read (`GET /api/products/:slug`) adds a view to `product_view_counts` (Product, UTC day, count); Research Report renders, refreshes and searches do not. HEAD requests and known bots are not counted, and one client counts once per Product per `VIEW_COUNT_DEDUPE_MINUTES` (default 60, `0` counts every view) using an in-memory table of client address and Product that is never stored or logged. A failure to count never fails the page. The Category's list is cached for `SHORT_CACHE_TTL_MINUTES` (default 10, `0` = off).
 
@@ -207,7 +208,7 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 ## Categories
 
 - `GET /api/categories` returns `[{ slug, name, productTypes: [{slug, name}], brands: [{slug, name}] }]` (TVs, Tech, Video Games).
-- `GET /api/categories/:slug?brand=<slug>&type=<slug>` returns the Category plus `products: [{ slug, name, brand, productType }]`, filtered by Brand and/or product type (404 if the Category is unknown).
+- `GET /api/categories/:slug?brand=<slug>&type=<slug>` returns the Category plus `products: [{ slug, name, brand, productType, image, bestPrice }]`, filtered by Brand and/or product type (404 if the Category is unknown).
 - `GET /api/products/:slug` also returns `brand`, `category` and `productType` (`null` when unclassified).
 - Products get these from the research report (the AI returns `brand`, `category`, `productType` per recommendation), falling back to the Query and the Product name. Existing Products stay valid with nulls. Migration `050_` seeds the reference data idempotently.
 

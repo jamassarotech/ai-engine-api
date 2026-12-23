@@ -63,6 +63,26 @@ describe("Categories", () => {
     ]);
   });
 
+  test("a listed Product carries its lowest stored price and store count, or null with no Offers", async () => {
+    await search("is lg c4 worth it");
+    const page = await request(app).get("/api/products/lg-c4-oled");
+    const prices = page.body.offers.map((o) => o.price);
+
+    const tvs = await request(app).get("/api/categories/tvs");
+    const [listed] = tvs.body.products;
+    expect(listed.bestPrice).toMatchObject({ price: Math.min(...prices), currency: "USD", stores: prices.length });
+    expect(new Date(listed.bestPrice.checkedAt).getTime()).not.toBeNaN();
+    expect(listed.image).toEqual({ url: "https://images.example/lg-c4-front.jpg", alt: "LG C4 OLED" });
+  });
+
+  test("a Product with no Offers lists with no best price", async () => {
+    outside.shopping.searchOffers.use(async () => []);
+    await search("is lg c4 worth it");
+
+    const tvs = await request(app).get("/api/categories/tvs");
+    expect(tvs.body.products[0].bestPrice).toBeNull();
+  });
+
   test("falls back to the Query when the report gives no classification", async () => {
     // default fixture recommends "LG C4 OLED" with no brand, category or product type
     await search("is lg c4 worth it");
