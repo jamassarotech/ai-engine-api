@@ -160,6 +160,13 @@ async function checkOffers(initialProduct, hooks = {}) {
     return { product: initialProduct, ok: false };
   }
 
+  // An empty answer (no API key, or nothing listed) says nothing about the stored Offers:
+  // keep them, add no price history, and don't count it as a refresh.
+  if (found.length === 0) {
+    logger.warn("Offers lookup returned nothing, keeping stored Offers", { product: initialProduct.slug });
+    return { product: initialProduct, ok: false };
+  }
+
   const product = await learnIdentifiers(initialProduct, found);
   const accepted = [];
   const undecided = [];

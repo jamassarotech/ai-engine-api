@@ -109,6 +109,19 @@ describe("Offer freshness, background refresh and price history", () => {
     expect((await history()).body.points).toHaveLength(4);
   });
 
+  test("an empty aggregator answer keeps the old Offers, adds no history and is not counted as refreshed", async () => {
+    await search();
+    clock.setNow(T0 + 2 * HOUR);
+    outside.shopping.searchOffers.use(async () => []);
+
+    const run = await refresh();
+    expect(run.status).toBe(200);
+    expect(run.body).toMatchObject({ considered: 1, refreshed: 0 });
+
+    expect((await product()).body.offers).toHaveLength(4);
+    expect((await history()).body.points).toHaveLength(4);
+  });
+
   test("price history of an unknown Product is a 404; of a Product without checks is empty", async () => {
     expect((await request(app).get("/api/products/nope/price-history")).status).toBe(404);
   });
