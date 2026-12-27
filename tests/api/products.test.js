@@ -2,6 +2,7 @@ const request = require("supertest");
 const app = require("../../src/app");
 const outside = require("../support/outside-services");
 const { toolStep, finalStep } = require("../support/agent-steps");
+const { normalizeShoppingResults } = require("../../src/providers/shopping.normalize");
 
 const search = (query) => request(app).post("/api/search").send({ query });
 
@@ -17,8 +18,8 @@ describe("Products and Offers on the Research Report", () => {
     expect(product.offers.map((o) => [o.vendor, o.price, o.availability])).toEqual([
       ["B&H Photo", 1196.99, "in_stock"],
       ["Best Buy", 1296.99, "in_stock"],
-      ["Walmart", 1296.99, "out_of_stock"],
       ["Crutchfield", 1399, "in_stock"],
+      ["Walmart", 1296.99, "out_of_stock"],
     ]);
     expect(product.offers[0]).toMatchObject({
       vendor: "B&H Photo",
@@ -26,6 +27,22 @@ describe("Products and Offers on the Research Report", () => {
       url: "https://www.bhphoto.example/lg-c4",
     });
     expect(new Date(product.offers[0].lastCheckedAt).getTime()).toBeGreaterThan(Date.now() - 60000);
+  });
+
+  test("an out-of-stock Offer ranks after in-stock Offers even when it is the cheapest", async () => {
+    outside.shopping.searchOffers.use(async () =>
+      normalizeShoppingResults(require("../fixtures/shopping-lg-c4.json")).map((o) =>
+        o.vendor === "B&H Photo" ? { ...o, availability: "out_of_stock" } : o,
+      ),
+    );
+    const res = await search("is lg c4 worth it");
+
+    expect(res.body.products[0].offers.map((o) => [o.vendor, o.availability])).toEqual([
+      ["Best Buy", "in_stock"],
+      ["Crutchfield", "in_stock"],
+      ["B&H Photo", "out_of_stock"],
+      ["Walmart", "out_of_stock"],
+    ]);
   });
 
   test("only Offers for the same model name are kept", async () => {
