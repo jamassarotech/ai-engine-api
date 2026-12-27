@@ -1,0 +1,58 @@
+name: CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The test harness starts its own throwaway Postgres with Docker.
+      - run: npm test
+
+  deploy:
+    needs: test
+    # Off until the repository variable RAILWAY_DEPLOY_ENABLED is "true".
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.RAILWAY_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # One deploy at a time; never cancel one that is running migrations.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: ${{ vars.API_URL }}
+    env:
+      API_URL: ${{ vars.API_URL }}
+      RAILWAY_SERVICE_NAME: ${{ vars.RAILWAY_SERVICE_NAME }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install -g @railway/cli@5.91.2
+      - name: Deploy to Railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          : "${RAILWAY_TOKEN:?Add the RAILWAY_TOKEN secret}"
+          : "${API_URL:?Add the API_URL variable}"
+          : "${RAILWAY_SERVICE_NAME:?Add the RAILWAY_SERVICE_NAME variable}"
+          echo "DEPLOY_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+          railway up --ci --service "$RAILWAY_SERVICE_NAME" --message "$GITHUB_SHA"
+      - name: Check the new version is live
+        run: bash scripts/verify-deploy.sh "$API_URL" "$DEPLOY_STARTED"
