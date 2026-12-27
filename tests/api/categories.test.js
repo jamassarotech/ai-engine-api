@@ -1,6 +1,7 @@
 const request = require("supertest");
 const app = require("../../src/app");
 const outside = require("../support/outside-services");
+const { normalizeShoppingResults } = require("../../src/providers/shopping.normalize");
 
 const search = (query) => request(app).post("/api/search").send({ query });
 
@@ -73,6 +74,28 @@ describe("Categories", () => {
     expect(listed.bestPrice).toMatchObject({ price: Math.min(...prices), currency: "USD", stores: prices.length });
     expect(new Date(listed.bestPrice.checkedAt).getTime()).not.toBeNaN();
     expect(listed.image).toEqual({ url: "https://images.example/lg-c4-front.jpg", alt: "LG C4 OLED" });
+  });
+
+  test("the best price is the cheapest Offer in stock, not an out-of-stock one", async () => {
+    outside.shopping.searchOffers.use(async () =>
+      normalizeShoppingResults(require("../fixtures/shopping-lg-c4.json")).map((o) =>
+        o.vendor === "B&H Photo" ? { ...o, availability: "out_of_stock" } : o,
+      ),
+    );
+    await search("is lg c4 worth it");
+
+    const tvs = await request(app).get("/api/categories/tvs");
+    expect(tvs.body.products[0].bestPrice).toMatchObject({ price: 1296.99, availability: "in_stock", stores: 4 });
+  });
+
+  test("when every Offer is out of stock the best price is the cheapest one, marked out of stock", async () => {
+    outside.shopping.searchOffers.use(async () =>
+      normalizeShoppingResults(require("../fixtures/shopping-lg-c4.json")).map((o) => ({ ...o, availability: "out_of_stock" })),
+    );
+    await search("is lg c4 worth it");
+
+    const tvs = await request(app).get("/api/categories/tvs");
+    expect(tvs.body.products[0].bestPrice).toMatchObject({ price: 1196.99, availability: "out_of_stock" });
   });
 
   test("a Product with no Offers lists with no best price", async () => {
