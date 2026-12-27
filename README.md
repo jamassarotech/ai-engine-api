@@ -202,7 +202,7 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 ## Products and Offers
 
 - `POST /api/search` and `GET /api/search/:slug` return `products: [{ slug, name, summary, score, offers }]`.
-- `GET /api/products/:slug` returns `{ slug, name, offers }` (404 if unknown).
+- `GET /api/products/:slug` returns `{ slug, name, offers }` plus `brand`, `category`, `productType`, `images`, `specs` and `related` Products (404 if unknown).
 - An Offer is `{ vendor, price, currency, availability, url, isAffiliate, lastCheckedAt }`, ordered by price, then availability (never by commission). `isAffiliate` is true when the Vendor is listed in `AFFILIATE_VENDORS` (`Vendor:commissionRate,...`). A Product with no Offers has `offers: []`.
 
 ## Categories
@@ -249,12 +249,11 @@ Everything under `/api/admin` needs `Authorization: Bearer <STATS_API_KEY>`: `PO
 
 ## Not built yet
 
-User stories from the spec that are not in any ticket's acceptance criteria and have not been built:
+Not built, and not in any ticket's acceptance criteria:
 
-- Product images and specs on the Product page (stories 15, 23).
-- Reviews, videos and quotes shown on the Product page (story 23).
-- Related Products on the Product page (story 29).
-- "Most-viewed Products" on Category pages (story 35).
+- Deal Score on Category page Products (`GET /api/categories/:slug` returns `image` and `bestPrice`, but no score).
+- A per-store "Stores checked" view while a search runs: the progress stream reports tool calls and a short summary per Offer lookup, not one event per Vendor.
+- Related research on the Research Report (related Products exist on the Product page only).
 
 ## Before production
 
