@@ -51,8 +51,10 @@ async function getCategory(slug, filters = {}) {
       brand: r.brand_name,
       productType: r.type_name,
       image: mediaService.presentImages(r.name, r.image_url ? [r.image_url] : [])[0] || null,
-      // Counted from stored Offers; null when the Product has none
-      bestPrice: r.store_count > 0 ? { price: r.best_price, currency: r.currency, stores: r.store_count, checkedAt: r.checked_at } : null,
+      // The best Offer a shopper can buy (see Offer ordering); null when the Product has none
+      bestPrice: r.store_count > 0
+        ? { price: r.best_price, currency: r.currency, availability: r.availability, stores: r.store_count, checkedAt: r.checked_at }
+        : null,
     })),
     // Empty when nothing in the Category was viewed within the window (the page hides the section)
     mostViewed: viewed.map((r) => ({

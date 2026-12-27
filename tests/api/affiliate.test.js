@@ -47,7 +47,7 @@ describe("Affiliate disclosure and neutral Vendor ranking", () => {
   test("changing a commission never changes Vendor order", async () => {
     await search("is lg c4 worth it");
     const before = vendorOrder((await request(app).get("/api/products/lg-c4-oled")).body.offers);
-    expect(before).toEqual(["B&H Photo", "Best Buy", "Walmart", "Crutchfield"]);
+    expect(before).toEqual(["B&H Photo", "Best Buy", "Crutchfield", "Walmart"]);
 
     const commissions = [
       { "Best Buy": 0, Crutchfield: 0 },

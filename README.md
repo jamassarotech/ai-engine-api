@@ -203,7 +203,7 @@ Passwordless. All under `/api/auth`; the session token is opaque and sent as `Au
 
 - `POST /api/search` and `GET /api/search/:slug` return `products: [{ slug, name, summary, score, offers }]`.
 - `GET /api/products/:slug` returns `{ slug, name, offers }` plus `brand`, `category`, `productType`, `images`, `specs` and `related` Products (404 if unknown).
-- An Offer is `{ vendor, price, currency, availability, url, isAffiliate, lastCheckedAt }`, ordered by price, then availability (never by commission). `isAffiliate` is true when the Vendor is listed in `AFFILIATE_VENDORS` (`Vendor:commissionRate,...`). A Product with no Offers has `offers: []`.
+- An Offer is `{ vendor, price, currency, availability, url, isAffiliate, lastCheckedAt }`, ordered in stock first, then pre-order, then out of stock, and by price within each group (never by commission), so the first Offer is the best one a shopper can buy. The best price on a Category page Product follows the same order and carries its `availability`. `isAffiliate` is true when the Vendor is listed in `AFFILIATE_VENDORS` (`Vendor:commissionRate,...`). A Product with no Offers has `offers: []`.
 
 ## Categories
 

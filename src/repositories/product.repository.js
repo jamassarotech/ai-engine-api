@@ -8,9 +8,10 @@ const { reportRecommends } = require("./report-match");
  * Handles the 'products', 'vendors' and 'offers' tables
  */
 
-// Offers are ordered by price, then availability (in stock first), then Vendor name for stability.
-const OFFERS_ORDER = `o.price ASC,
-  CASE o.availability WHEN 'in_stock' THEN 0 WHEN 'preorder' THEN 1 ELSE 2 END ASC,
+// Offers are ordered in stock first, then pre-order, then out of stock; each group by price,
+// then Vendor name for stability. So the first Offer is the best one a shopper can actually buy.
+const OFFERS_ORDER = `CASE o.availability WHEN 'in_stock' THEN 0 WHEN 'preorder' THEN 1 ELSE 2 END ASC,
+  o.price ASC,
   v.name ASC`;
 
 /**

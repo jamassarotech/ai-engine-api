@@ -60,15 +60,24 @@ function findProducts(categoryId, { brand, type } = {}) {
       `SELECT p.slug, p.name, b.slug AS brand_slug, b.name AS brand_name,
               t.slug AS type_slug, t.name AS type_name,
               p.images_json -> 0 #>> '{}' AS image_url,
-              o.best_price, o.currency, o.store_count, o.checked_at
+              o.best_price, o.currency, o.availability, o.store_count, o.checked_at
        FROM products p
        LEFT JOIN brands b ON b.id = p.brand_id
        LEFT JOIN product_types t ON t.id = p.product_type_id
        LEFT JOIN LATERAL (
-         -- Lowest stored price, its currency, how many Vendors list the Product, and the newest check
-         SELECT MIN(price)::float AS best_price, (ARRAY_AGG(currency ORDER BY price))[1] AS currency,
-                COUNT(*)::int AS store_count, MAX(last_checked_at) AS checked_at
-         FROM offers WHERE product_id = p.id
+         -- The best Offer (in stock first, then pre-order, then out of stock; cheapest within a group),
+         -- how many Vendors list the Product, and the newest check
+         SELECT best.price::float AS best_price, best.currency, best.availability,
+                agg.store_count, agg.checked_at
+         FROM (
+           SELECT price, currency, availability FROM offers WHERE product_id = p.id
+           ORDER BY CASE availability WHEN 'in_stock' THEN 0 WHEN 'preorder' THEN 1 ELSE 2 END, price
+           LIMIT 1
+         ) best,
+         (
+           SELECT COUNT(*)::int AS store_count, MAX(last_checked_at) AS checked_at
+           FROM offers WHERE product_id = p.id
+         ) agg
        ) o ON TRUE
        WHERE p.category_id = $1
          AND ($2::text IS NULL OR b.slug = $2)
